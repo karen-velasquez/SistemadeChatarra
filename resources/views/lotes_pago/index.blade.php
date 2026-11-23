@@ -495,6 +495,21 @@ function abrirModalCodigo(uuid, tipo, fecha, estado) {
 // se usa tanto al abrirlo por primera vez como al refrescarlo tras agregar/quitar
 // un pago, para no volver a invocar .show() sobre un modal que ya está abierto
 // (eso duplicaba el backdrop y dejaba la pantalla oscurecida al cerrar con la X).
+// Select de boleta: las registradas en las entregas del camión/contrato del pago.
+// Si el pago ya tenía una boleta que no está en la lista, se conserva como "(actual)".
+function _escLote(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function _opcionesBoletaLote(p) {
+    const lista = (p.boletas || []).slice();
+    if (p.boleta && !lista.some(b => b.boleta === p.boleta)) lista.unshift({ boleta: p.boleta, placa: '', actual: true });
+    let html = `<option value="">${lista.length ? '— Sin boleta —' : '— Sin boletas registradas —'}</option>`;
+    lista.forEach(b => {
+        html += `<option value="${_escLote(b.boleta)}" ${b.boleta === p.boleta ? 'selected' : ''}>${_escLote(b.boleta)}${b.placa ? ' · ' + _escLote(b.placa) : ''}${b.actual ? ' (actual)' : ''}</option>`;
+    });
+    return html;
+}
+
 function cargarDetalleLoteModal(uuid, estado) {
     const montoEditable = estado === 'pendiente';
     document.getElementById('codigo_body').innerHTML = `
@@ -513,7 +528,7 @@ function cargarDetalleLoteModal(uuid, estado) {
                 html += `<div id="bloque_agregar_pago" class="mb-3"></div>`;
             }
             html += `<div class="table-responsive"><table class="table table-sm table-bordered mb-0">
-                <thead class="table-light"><tr><th>Referencia</th><th class="text-end" style="width:140px">Monto</th><th style="width:150px">Fecha</th><th style="width:220px">Código real</th><th style="width:120px">N° boleta</th><th style="width:140px">Voucher</th><th style="width:110px">Acciones</th></tr></thead>
+                <thead class="table-light"><tr><th>Referencia</th><th class="text-end" style="width:140px">Monto</th><th style="width:150px">Fecha</th><th style="width:220px">Código real</th><th style="width:240px">N° boleta</th><th style="width:140px">Voucher</th><th style="width:110px">Acciones</th></tr></thead>
                 <tbody>`;
             let totalMonto = 0;
             const moneda = d.pagos[0]?.moneda ?? '';
@@ -535,9 +550,9 @@ function cargarDetalleLoteModal(uuid, estado) {
                                value="${p.codigo ?? ''}" placeholder="Ej: TRF-2026052500123" maxlength="100">
                     </td>
                     <td>
-                        <input type="text" class="form-control form-control-sm" name="codigos[${i}][boleta]" value="${p.boleta ?? ''}"
-                               inputmode="numeric" maxlength="9" pattern="\d{5,9}" placeholder="5-9 dígitos" title="Entre 5 y 9 dígitos"
-                               oninput="this.value = this.value.replace(/\D/g, '')">
+                        <select class="form-select form-select-sm rounded-3" style="min-width:220px" name="codigos[${i}][boleta]" title="Boleta de la entrega a la que corresponde este pago">
+                            ${_opcionesBoletaLote(p)}
+                        </select>
                     </td>
                     <td>
                         <input type="file" class="form-control form-control-sm" name="codigos[${i}][voucher]" accept=".jpg,.jpeg,.png,.pdf">
@@ -641,14 +656,14 @@ function guardarFilaLote(loteUuid, pagoUuid) {
     const voucherInput = fila.querySelector('input[type="file"][name$="[voucher]"]');
     const montoHidden = fila.querySelector('input[type="hidden"][name$="[monto]"]');
     const fechaInput = fila.querySelector('input[type="date"][name$="[fecha]"]');
-    const boletaInput = fila.querySelector('input[name$="[boleta]"]');
+    const boletaInput = fila.querySelector('[name$="[boleta]"]');
 
     const formData = new FormData();
     formData.append('codigos[0][pago_uuid]', pagoUuid);
     formData.append('codigos[0][codigo_real]', codigoInput?.value ?? '');
     if (montoHidden) formData.append('codigos[0][monto]', montoHidden.value ?? '');
     if (fechaInput?.value) formData.append('codigos[0][fecha]', fechaInput.value);
-    if (boletaInput?.value) formData.append('codigos[0][boleta]', boletaInput.value);
+    if (boletaInput) formData.append('codigos[0][boleta]', boletaInput.value);
     if (voucherInput?.files?.[0]) formData.append('codigos[0][voucher]', voucherInput.files[0]);
 
     const iconoOriginal = btn.innerHTML;

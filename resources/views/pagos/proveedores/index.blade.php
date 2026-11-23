@@ -435,7 +435,7 @@
 
                         <div class="col-md-6">
                             <label class="form-label">Número de boleta <span class="text-muted fw-normal">(opcional)</span></label>
-                            <input type="text" class="form-control" name="numero_boleta" inputmode="numeric" maxlength="9" pattern="\d{5,9}" placeholder="5 a 9 dígitos" title="Entre 5 y 9 dígitos" oninput="this.value = this.value.replace(/\D/g, '')">
+                            <input type="text" class="form-control" name="numero_boleta" maxlength="20" placeholder="5 a 20 caracteres" title="Entre 5 y 20 caracteres (letras, números y - _ . / #)" oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')">
                         </div>
 
                         {{-- Cuenta origen (tesorería empresa) --}}
@@ -659,7 +659,7 @@
                     </div>
 
                     <label class="form-label fw-semibold mt-3">Número de boleta <span class="text-muted fw-normal">(opcional)</span></label>
-                    <input type="text" class="form-control" name="numero_boleta" id="edit_pp_boleta" inputmode="numeric" maxlength="9" pattern="\d{5,9}" placeholder="5 a 9 dígitos" title="Entre 5 y 9 dígitos" oninput="this.value = this.value.replace(/\D/g, '')">
+                    <input type="text" class="form-control" name="numero_boleta" id="edit_pp_boleta" maxlength="20" placeholder="5 a 20 caracteres" title="Entre 5 y 20 caracteres (letras, números y - _ . / #)" oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')">
 
                     {{-- Voucher: opcional, para adjuntarlo si faltaba o reemplazar uno incorrecto --}}
                     <hr class="my-3">

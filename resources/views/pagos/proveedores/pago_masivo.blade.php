@@ -470,6 +470,8 @@ $camionesJs = $contratos->keyBy('id')->map(fn($ct) => [
 const _cuentasPorProveedor = {!! json_encode($cuentasJs) !!};
 // Datos de camiones por contrato_id
 const _camionesXContrato = {!! json_encode($camionesJs) !!};
+// Boletas de las entregas de cada contrato (con sus pagos previos) para ligar cada pago
+const _boletasPorContrato = @json($boletasPorContrato);
 
 
 function _fmtM(n) {
@@ -696,6 +698,26 @@ function actualizarBtnPaso2() {
 document.getElementById('fecha_pago').addEventListener('change', actualizarBtnPaso2);
 document.getElementById('metodo_pago').addEventListener('change', actualizarBtnPaso2);
 
+// Opciones del select de boleta: las registradas al entregar los camiones del contrato,
+// indicando si ya tienen pagos para que se elija la que corresponde.
+function _opcionesBoleta(contratoId, seleccion) {
+    const lista = _boletasPorContrato[contratoId] || [];
+    if (!lista.length) return '<option value="">— Sin boletas registradas en este contrato —</option>';
+    let html = '<option value="">— Sin boleta —</option>';
+    lista.forEach(b => {
+        const estado = b.pagos.length
+            ? 'ya tiene pago: ' + b.pagos.map(p => `${p.tipo} ${p.moneda} ${_fmtM(p.monto)} (${p.fecha})`).join(', ')
+            : 'sin pagos';
+        html += `<option value="${b.boleta}" ${b.boleta === seleccion ? 'selected' : ''}>${b.boleta}${b.placa ? ' · ' + b.placa : ''} — ${estado}</option>`;
+    });
+    return html;
+}
+// Con una sola boleta sin pagos se propone esa; si hay varias, la persona elige.
+function _boletaPorDefecto(contratoId) {
+    const lista = _boletasPorContrato[contratoId] || [];
+    return lista.length === 1 && !lista[0].pagos.length ? lista[0].boleta : '';
+}
+
 function irAPaso2() {
     const ids = Object.keys(_seleccionados);
     if (ids.length === 0) return;
@@ -781,10 +803,10 @@ function irAPaso2() {
                     </div>
                   </div>
                   <div>
-                    <label class="form-label small mb-1"><i class="bi bi-receipt me-1"></i>N° de boleta (opcional)</label>
-                    <input type="text" class="form-control form-control-sm" style="width:150px" id="boleta_input_${ctr.id}"
-                           inputmode="numeric" maxlength="9" pattern="\d{5,9}" placeholder="5 a 9 dígitos" title="Entre 5 y 9 dígitos"
-                           oninput="this.value = this.value.replace(/\D/g, '')">
+                    <label class="form-label small mb-1"><i class="bi bi-receipt me-1"></i>N° de boleta de la entrega (opcional)</label>
+                    <select class="form-select form-select-sm" style="max-width:460px" id="boleta_input_${ctr.id}">
+                      ${_opcionesBoleta(ctr.id, _boletaPorDefecto(ctr.id))}
+                    </select>
                   </div>
                 </div>
                 <div class="mt-2">
@@ -931,9 +953,10 @@ function renderSplits(contratoId) {
                    id="split_voucher_${contratoId}_${idx}" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx"
                    onchange="onSplitVoucher(${contratoId}, ${idx}, this)">
             <span class="small text-success d-none" id="split_voucher_ok_${contratoId}_${idx}"><i class="bi bi-check-circle"></i></span>
-            <input type="text" class="form-control form-control-sm" style="width:150px" inputmode="numeric" maxlength="9"
-                   placeholder="N° boleta (opc.)" title="Entre 5 y 9 dígitos" value="${sp.boleta || ''}"
-                   oninput="this.value = this.value.replace(/\D/g, ''); _seleccionados[${contratoId}].splits[${idx}].boleta = this.value">
+            <select class="form-select form-select-sm" style="max-width:320px" title="N° de boleta de este pago (opcional)"
+                    onchange="_seleccionados[${contratoId}].splits[${idx}].boleta = this.value">
+              ${_opcionesBoleta(contratoId, sp.boleta || '')}
+            </select>
             <button type="button" class="btn btn-outline-danger btn-sm border-0" onclick="quitarSplit(${contratoId}, ${idx})" title="Quitar">
               <i class="bi bi-x-lg"></i>
             </button>

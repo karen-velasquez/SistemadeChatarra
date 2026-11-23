@@ -34,6 +34,7 @@ class Tramo extends Model
         'descuento_porcentaje',
         'observaciones_llegada',
         'documento_entrega',
+        'numero_boleta',
         'fecha_salida',
         'fecha_llegada',
         'estado',

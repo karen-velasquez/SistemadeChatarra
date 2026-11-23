@@ -168,7 +168,7 @@ class PagoCamionController extends Controller
                     $fail('Ese código de seguimiento ya está en uso por otro pago o lote. Verifique o ingrese uno distinto.');
                 }
             }],
-            'numero_boleta'      => $this->reglasBoleta($pago->id, PagoCamion::class),
+            'numero_boleta'      => $this->reglasBoleta(),
             'voucher' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ], [
             'voucher.mimes' => 'El comprobante debe ser JPG, PNG o PDF.',
@@ -449,11 +449,6 @@ class PagoCamionController extends Controller
             'cuenta_origen_id.required'    => 'Debe seleccionar la cuenta desde donde se realiza el pago.',
         ]);
 
-        // Cada pago lleva su propia boleta: no pueden repetirse dentro del mismo envío.
-        $boletasEnviadas = collect($request->input('boletas', []))->merge(collect($request->input('split_boletas', []))->flatten())->filter();
-        if ($boletasEnviadas->count() !== $boletasEnviadas->unique()->count()) {
-            return back()->withInput()->withErrors(['boletas' => 'Hay números de boleta repetidos en este lote.']);
-        }
 
         $cuenta     = CuentaEmpresa::findOrFail($request->cuenta_origen_id);
         $monedaPago = $cuenta->moneda;

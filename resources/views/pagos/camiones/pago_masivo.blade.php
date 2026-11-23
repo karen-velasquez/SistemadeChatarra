@@ -827,8 +827,8 @@ function irAPaso2() {
                 <div>
                     <label class="form-label small mb-1"><i class="bi bi-receipt me-1"></i>N° de boleta (opcional)</label>
                     <input type="text" class="form-control form-control-sm" style="width:150px" name="boletas[${ccId}]" id="boleta_f_${ccId}"
-                           inputmode="numeric" maxlength="9" pattern="\d{5,9}" placeholder="5 a 9 dígitos" title="Entre 5 y 9 dígitos"
-                           oninput="this.value = this.value.replace(/\D/g, '')">
+                           maxlength="20" placeholder="5 a 20 caracteres" title="Entre 5 y 20 caracteres (letras, números y - _ . / #)"
+                           oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')">
                 </div>`;
             fletem.appendChild(extra);
 
@@ -949,10 +949,10 @@ function renderSplitsFlete(ccId) {
             </div>
             <input type="file" class="form-control form-control-sm" style="max-width:260px"
                    name="split_vouchers[${ccId}][${idx}]" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx" title="Voucher (opcional)">
-            <input type="text" class="form-control form-control-sm" style="width:150px" inputmode="numeric" maxlength="9"
-                   name="split_boletas[${ccId}][${idx}]" placeholder="N° boleta (opc.)" title="Entre 5 y 9 dígitos"
+            <input type="text" class="form-control form-control-sm" style="width:150px" maxlength="20"
+                   name="split_boletas[${ccId}][${idx}]" placeholder="N° boleta (opc.)" title="Entre 5 y 20 caracteres (letras, números y - _ . / #)"
                    value="${_splitsBoleta[ccId][idx] || ''}"
-                   oninput="this.value = this.value.replace(/\D/g, ''); _splitsBoleta[${ccId}][${idx}] = this.value">
+                   oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, ''); _splitsBoleta[${ccId}][${idx}] = this.value">
             <button type="button" class="btn btn-outline-danger btn-sm border-0" onclick="quitarSplitFlete(${ccId}, ${idx})" title="Quitar">
               <i class="bi bi-x-lg"></i>
             </button>

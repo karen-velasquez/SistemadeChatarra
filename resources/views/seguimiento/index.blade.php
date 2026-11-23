@@ -944,7 +944,7 @@
 
                         <div class="col-md-6">
                             <label class="form-label">Número de boleta <span class="text-muted fw-normal">(opcional)</span></label>
-                            <input type="text" class="form-control" name="numero_boleta" inputmode="numeric" maxlength="9" pattern="\d{5,9}" placeholder="5 a 9 dígitos" title="Entre 5 y 9 dígitos" oninput="this.value = this.value.replace(/\D/g, '')">
+                            <input type="text" class="form-control" name="numero_boleta" maxlength="20" placeholder="5 a 20 caracteres" title="Entre 5 y 20 caracteres (letras, números y - _ . / #)" oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')">
                         </div>
 
                         {{-- Receptor --}}
@@ -1090,7 +1090,7 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Número de boleta <span class="text-muted fw-normal">(opcional)</span></label>
-                            <input type="text" class="form-control" name="numero_boleta" id="edit_boleta" inputmode="numeric" maxlength="9" pattern="\d{5,9}" placeholder="5 a 9 dígitos" title="Entre 5 y 9 dígitos" oninput="this.value = this.value.replace(/\D/g, '')">
+                            <input type="text" class="form-control" name="numero_boleta" id="edit_boleta" maxlength="20" placeholder="5 a 20 caracteres" title="Entre 5 y 20 caracteres (letras, números y - _ . / #)" oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Código de seguimiento</label>
@@ -1355,6 +1355,13 @@
                                                 </div>
                                             </div>
                                         </div>
+                                    </div>
+                                    {{-- N° de boleta de la entrega: luego se elige al pagar al proveedor --}}
+                                    <div class="d-none mt-3" id="seg_sec_boleta">
+                                        <label class="form-label fw-semibold">Número de boleta <span class="text-muted fw-normal">(opcional)</span></label>
+                                        <input type="text" class="form-control" name="numero_boleta" maxlength="20"
+                                               placeholder="5 a 20 caracteres (letras, números y - _ . / #)" title="Entre 5 y 20 caracteres (letras, números y - _ . / #)"
+                                               oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')">
                                     </div>
                                 </div>
 
@@ -2747,12 +2754,15 @@ function abrirModalFlete(ccUuid, label, montoActual, monedaActual) {
         var secEmpresa      = document.getElementById('seg_sec_empresa_factura');
         var secPrecio       = document.getElementById('seg_sec_precio_venta');
         var secParcial      = document.getElementById('seg_sec_parcial');
+        var secBoleta       = document.getElementById('seg_sec_boleta');
 
         secCliente.classList.add('d-none');
         secTipoChatarra.classList.add('d-none');
         secEmpresa.classList.add('d-none');
         secPrecio.classList.add('d-none');
         secParcial.classList.add('d-none');
+        secBoleta.classList.add('d-none');
+        secBoleta.querySelector('input').value = '';
         document.getElementById('seg_sel_cliente').value          = '';
         document.getElementById('seg_sel_cliente_div').value      = '';
         document.getElementById('seg_sel_tipo_chatarra').value     = '';
@@ -2773,6 +2783,7 @@ function abrirModalFlete(ccUuid, label, montoActual, monedaActual) {
             secTipoChatarra.classList.remove('d-none');
             secEmpresa.classList.remove('d-none');
             secPrecio.classList.remove('d-none');
+            secBoleta.classList.remove('d-none');
         } else if (accion === 'div_carga') {
             secParcial.classList.remove('d-none');
         }
@@ -2785,7 +2796,7 @@ function abrirModalFlete(ccUuid, label, montoActual, monedaActual) {
     // cliente_id, etc.). Si ambos se envían, el último del DOM pisa al otro y el
     // valor llega vacío: se deshabilitan los de la sección oculta para que no viajen.
     window.segSincronizarCamposLlegada = function () {
-        ['seg_sec_cliente', 'seg_sec_tipo_chatarra', 'seg_sec_empresa_factura', 'seg_sec_precio_venta', 'seg_sec_parcial']
+        ['seg_sec_cliente', 'seg_sec_tipo_chatarra', 'seg_sec_empresa_factura', 'seg_sec_precio_venta', 'seg_sec_parcial', 'seg_sec_boleta']
             .forEach(function (id) {
                 var sec = document.getElementById(id);
                 if (!sec) return;

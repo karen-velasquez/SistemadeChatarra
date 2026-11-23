@@ -183,13 +183,13 @@ class LotePagoController extends Controller
             'codigos.*.codigo_real'   => ['nullable', 'string', 'max:100'],
             'codigos.*.monto'         => ['nullable', 'numeric', 'min:0.01'],
             'codigos.*.fecha'         => ['nullable', 'date'],
-            'codigos.*.boleta'        => ['nullable', 'regex:/^\d{5,9}$/'],
+            'codigos.*.boleta'        => ['nullable', 'regex:/^[A-Za-z0-9_.\/#-]{5,20}$/'],
             'codigos.*.voucher'       => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
         ], [
             'codigos.*.voucher.mimes' => 'El comprobante debe ser JPG, PNG o PDF.',
             'codigos.*.voucher.max'   => 'El comprobante no debe superar los 5 MB.',
             'codigos.*.monto.min'     => 'El monto debe ser mayor a cero.',
-            'codigos.*.boleta.regex'  => 'El número de boleta debe tener entre 5 y 9 dígitos.',
+            'codigos.*.boleta.regex'  => 'El número de boleta debe tener entre 5 y 20 caracteres (letras, números y - _ . / #).',
         ]);
 
         // El monto solo se puede corregir mientras el lote sigue pendiente: una
@@ -200,7 +200,7 @@ class LotePagoController extends Controller
         $filas = collect($request->input('codigos'))->map(function ($f, $i) use ($request) {
             $f['voucher'] = $request->file("codigos.$i.voucher");
             return $f;
-        })->filter(fn($f) => filled($f['codigo_real'] ?? null) || $f['voucher'] || filled($f['monto'] ?? null) || filled($f['boleta'] ?? null) || ($permiteEditarMonto && filled($f['fecha'] ?? null)));
+        })->filter(fn($f) => filled($f['codigo_real'] ?? null) || $f['voucher'] || filled($f['monto'] ?? null) || array_key_exists('boleta', $f) || ($permiteEditarMonto && filled($f['fecha'] ?? null)));
 
         if ($filas->isEmpty()) {
             if ($request->expectsJson()) {
@@ -223,24 +223,6 @@ class LotePagoController extends Controller
             ->whereIn('uuid', $filas->pluck('pago_uuid'))
             ->get()
             ->keyBy('uuid');
-
-        // Boleta: única entre todos los pagos (también dentro de este mismo envío).
-        $boletas = $filas->pluck('boleta')->filter();
-        foreach ($filas as $fila) {
-            $pago = $pagos->get($fila['pago_uuid']);
-            $boleta = $fila['boleta'] ?? null;
-            if (!$pago || !filled($boleta)) continue;
-
-            if ($boletas->filter(fn($b) => $b === $boleta)->count() > 1
-                || $this->boletaYaExiste($boleta, $pago->id, $modeloClase)) {
-                $mensaje = "El número de boleta \"{$boleta}\" ya está registrado en otro pago.";
-                if ($request->expectsJson()) {
-                    return response()->json(['message' => $mensaje], 400);
-                }
-                Alert::error('Boleta en uso', $mensaje);
-                return back();
-            }
-        }
 
         foreach ($filas as $fila) {
             $pago = $pagos->get($fila['pago_uuid']);
@@ -267,8 +249,8 @@ class LotePagoController extends Controller
                 if (filled($fila['codigo_real'] ?? null)) {
                     $datos['codigo_seguimiento'] = trim($fila['codigo_real']);
                 }
-                if (filled($fila['boleta'] ?? null) && $fila['boleta'] !== $pago->numero_boleta) {
-                    $datos['numero_boleta'] = $fila['boleta'];
+                if (array_key_exists('boleta', $fila) && ($fila['boleta'] ?: null) !== $pago->numero_boleta) {
+                    $datos['numero_boleta'] = $fila['boleta'] ?: null;
                 }
                 if ($permiteEditarMonto && filled($fila['monto'] ?? null) && round((float) $fila['monto'], 2) !== round((float) $pago->monto, 2)) {
                     $datos['monto'] = round((float) $fila['monto'], 2);
@@ -375,7 +357,8 @@ class LotePagoController extends Controller
     public function detalle($uuid)
     {
         $lote  = LotePago::where('uuid', $uuid)->firstOrFail();
-        $pagos = $this->pagosDelLote($lote);
+        $boletas = $this->boletasDeEntregas($lote);
+        $pagos = $this->pagosDelLote($lote)->map(fn($p) => $p + ['boletas' => $boletas[$p['uuid']] ?? []]);
 
         return response()->json([
             'tipo'        => $lote->tipo,
@@ -383,6 +366,28 @@ class LotePagoController extends Controller
             'total_monto' => round($pagos->sum('monto'), 2),
             'pagos'       => $pagos->values(),
         ]);
+    }
+
+    /**
+     * Boletas registradas al entregar los camiones a los que corresponde cada pago
+     * del lote (por uuid de pago), para elegirlas en "Editar lote":
+     * proveedor → todas las entregas del contrato; camión → las de ese flete;
+     * cliente → la de esa entrega.
+     */
+    private function boletasDeEntregas(LotePago $lote): array
+    {
+        $opciones = fn($tramos) => collect($tramos)->filter(fn($t) => $t && $t->numero_boleta)
+            ->map(fn($t) => ['boleta' => $t->numero_boleta, 'placa' => $t->camion->placa ?? ''])
+            ->unique('boleta')->values()->all();
+
+        return match ($lote->tipo) {
+            'proveedor' => $lote->pagosProveedor()->with('contrato.contratoCamiones.tramos.camion')->get()
+                ->mapWithKeys(fn($p) => [$p->uuid => $opciones($p->contrato?->contratoCamiones->flatMap->tramos ?? [])])->all(),
+            'cliente'   => $lote->pagosCliente()->with('tramo.camion')->get()
+                ->mapWithKeys(fn($p) => [$p->uuid => $opciones([$p->tramo])])->all(),
+            default     => $lote->pagosCamion()->with('contratoCamion.tramos.camion')->get()
+                ->mapWithKeys(fn($p) => [$p->uuid => $opciones($p->contratoCamion?->tramos ?? [])])->all(),
+        };
     }
 
     /**

@@ -83,30 +83,15 @@ trait GeneraCodigoSeguimientoUnico
     }
 
     /**
-     * Reglas del número de boleta: opcional, 5 a 9 dígitos y único entre los
-     * pagos a proveedores, camiones y clientes ($exceptoId/$exceptoClase dejan
-     * que un pago conserve su propia boleta al editarse).
+     * Reglas del número de boleta: opcional, 5 a 20 caracteres: letras, números y - _ . / #. No es única
+     * entre pagos: un adelanto y el pago final de la misma entrega llevan la misma.
      */
-    protected function reglasBoleta(?int $exceptoId = null, ?string $exceptoClase = null): array
+    protected function reglasBoleta(): array
     {
-        return ['nullable', function ($attr, $value, $fail) use ($exceptoId, $exceptoClase) {
-            if (!preg_match('/^\d{5,9}$/', (string) $value)) {
-                $fail('El número de boleta debe tener entre 5 y 9 dígitos.');
-            } elseif ($this->boletaYaExiste((string) $value, $exceptoId, $exceptoClase)) {
-                $fail('Ese número de boleta ya está registrado en otro pago.');
+        return ['nullable', function ($attr, $value, $fail) {
+            if (!preg_match('/^[A-Za-z0-9_.\/#-]{5,20}$/', (string) $value)) {
+                $fail('El número de boleta debe tener entre 5 y 20 caracteres (letras, números y - _ . / #).');
             }
         }];
-    }
-
-    protected function boletaYaExiste(string $boleta, ?int $exceptoId = null, ?string $exceptoClase = null): bool
-    {
-        foreach ([PagoProveedor::class, PagoCamion::class, PagoCliente::class] as $clase) {
-            $q = $clase::where('numero_boleta', $boleta);
-            if ($exceptoId && $clase === $exceptoClase) {
-                $q->where('id', '!=', $exceptoId);
-            }
-            if ($q->exists()) return true;
-        }
-        return false;
     }
 }

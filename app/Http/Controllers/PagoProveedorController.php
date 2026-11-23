@@ -152,7 +152,7 @@ class PagoProveedorController extends Controller
         // fecha y método se conservan tal como se registró el pago.
         $request->validate([
             'monto'   => 'required|numeric|min:0.01',
-            'numero_boleta' => $this->reglasBoleta($pago->id, PagoProveedor::class),
+            'numero_boleta' => $this->reglasBoleta(),
             'voucher' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ], [
             'monto.required' => 'El monto es obligatorio.',
@@ -331,7 +331,27 @@ class PagoProveedorController extends Controller
 
         $empresas = Empresa::with('cuentas')->whereNull('deleted_at')->get();
 
-        return view('pagos.proveedores.pago_masivo', compact('contratos', 'cuentasPorProveedor', 'empresas'));
+        // Boletas registradas al entregar los camiones de cada contrato, con los pagos
+        // que ya se hicieron con esa boleta: al pagar se elige a cuál queda ligado el pago.
+        $boletas = $contratos->flatMap(fn($c) => $c->contratoCamiones->flatMap(
+            fn($cc) => $cc->tramos->whereNotNull('numero_boleta')->map(fn($t) => [
+                'contrato_id' => $c->id,
+                'boleta'      => $t->numero_boleta,
+                'placa'       => $t->camion->placa ?? ($cc->camion->placa ?? ''),
+            ])
+        ));
+        $pagosPorBoleta = PagoProveedor::whereIn('numero_boleta', $boletas->pluck('boleta')->unique())
+            ->get()->groupBy('numero_boleta');
+        $boletasPorContrato = $boletas->groupBy('contrato_id')->map(fn($g) => $g->unique('boleta')->values()->map(fn($b) => $b + [
+            'pagos' => $pagosPorBoleta->get($b['boleta'], collect())->map(fn($p) => [
+                'tipo'   => $p->tipo_pago === 'pago_final' ? 'pago final' : 'adelanto',
+                'monto'  => (float) $p->monto,
+                'moneda' => $p->moneda_pago,
+                'fecha'  => $p->fecha_pago->format('d/m/Y'),
+            ])->values(),
+        ]));
+
+        return view('pagos.proveedores.pago_masivo', compact('contratos', 'cuentasPorProveedor', 'empresas', 'boletasPorContrato'));
     }
 
     public function pagoMasivoStore(Request $request)
@@ -361,11 +381,6 @@ class PagoProveedorController extends Controller
             'split_boletas.*.*' => $this->reglasBoleta(),
         ]);
 
-        // Cada pago lleva su propia boleta: no pueden repetirse dentro del mismo envío.
-        $boletasEnviadas = collect($request->input('boletas', []))->merge(collect($request->input('split_boletas', []))->flatten())->filter();
-        if ($boletasEnviadas->count() !== $boletasEnviadas->unique()->count()) {
-            return back()->withInput()->withErrors(['boletas' => 'Hay números de boleta repetidos en este lote.']);
-        }
 
         $cuentaOrigen = CuentaEmpresa::with('empresa')->findOrFail($request->cuenta_origen_id);
         $monedaPago   = $cuentaOrigen->moneda ?? 'BOB';

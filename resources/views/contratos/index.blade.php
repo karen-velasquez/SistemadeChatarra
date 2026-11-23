@@ -214,6 +214,13 @@
                                                     </a>
                                                 </li>
                                                 @endcan
+                                                @can('tramo.edit')
+                                                <li>
+                                                    <a class="dropdown-item" href="#" onclick="abrirModalBoletas('{{ $c->uuid }}', '{{ $c->numero_contrato }}'); return false;">
+                                                        <i class="bi bi-receipt"></i> Editar boletas
+                                                    </a>
+                                                </li>
+                                                @endcan
                                                 @can('contratos.cerrar')
                                                 @if(!$c->envios_cerrados)
                                                 <li>
@@ -475,6 +482,23 @@
             </script>
         </div>
     </div>
+</div>
+
+{{-- Modal: número de boleta de cada entrega del contrato --}}
+<div class="modal fade" id="modalBoletas" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-receipt me-2"></i>Boletas de las entregas — <span id="boletas_contrato"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="boletas_body"></div>
+      <div class="modal-footer">
+        <small class="text-muted me-auto">Letras, números y - _ . / # (5 a 20). Cada fila se guarda con su botón ✓.</small>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 @endsection
@@ -1379,5 +1403,86 @@
             return new bootstrap.Tooltip(tooltipTriggerEl);
         });
     });
+</script>
+<script>
+// ── Editar el número de boleta de cada entrega del contrato ──
+function _escB(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function abrirModalBoletas(contratoUuid, numeroContrato) {
+    document.getElementById('boletas_contrato').textContent = numeroContrato;
+    const body = document.getElementById('boletas_body');
+    body.innerHTML = '<div class="text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-1"></span>Cargando entregas...</div>';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalBoletas')).show();
+
+    fetch(`${url_global}/api/contrato/${contratoUuid}/entregas`, { headers: { 'Accept': 'application/json' } })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.entregas.length) {
+                body.innerHTML = '<div class="alert alert-info py-2 mb-0">Este contrato todavía no tiene entregas al cliente registradas.</div>';
+                return;
+            }
+            let html = `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                <thead class="table-light"><tr><th>Fecha llegada</th><th>Camión</th><th>Cliente</th><th class="text-end">Peso (t)</th><th style="width:230px">N° boleta</th><th style="width:50px"></th></tr></thead><tbody>`;
+            d.entregas.forEach(e => {
+                html += `<tr>
+                    <td><small>${_escB(e.fecha)}</small></td>
+                    <td><small class="fw-semibold">${_escB(e.placa)}</small></td>
+                    <td><small>${_escB(e.cliente)}</small></td>
+                    <td class="text-end"><small>${e.peso.toLocaleString('es-BO', {minimumFractionDigits: 2, maximumFractionDigits: 3})}</small></td>
+                    <td><input type="text" class="form-control form-control-sm" id="boleta_tramo_${e.uuid}" value="${_escB(e.boleta)}"
+                               maxlength="20" placeholder="Sin boleta" oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')"></td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-success btn-sm" title="Guardar boleta de esta entrega" onclick="guardarBoletaTramo('${e.uuid}', this)">
+                            <i class="bi bi-check-lg"></i>
+                        </button>
+                    </td>
+                </tr>`;
+            });
+            body.innerHTML = html + '</tbody></table></div>';
+        })
+        .catch(() => {
+            body.innerHTML = '<div class="alert alert-danger py-2 mb-0">No se pudieron cargar las entregas del contrato.</div>';
+        });
+}
+
+function guardarBoletaTramo(tramoUuid, btn) {
+    const datos = new FormData();
+    datos.append('numero_boleta', document.getElementById(`boleta_tramo_${tramoUuid}`).value.trim());
+    const icono = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+
+    fetch(`${url_global}/tramo/${tramoUuid}/boleta`, {
+        method: 'POST',
+        headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'Accept': 'application/json' },
+        body: datos,
+    })
+        .then(r => {
+            if (r.status === 419 || r.redirected) return Promise.reject('sesion_expirada');
+            return r.json().then(d => ({ ok: r.ok, d }));
+        })
+        .then(({ ok, d }) => {
+            btn.disabled = false;
+            btn.innerHTML = icono;
+            if (!ok) {
+                const msg = d.errors ? Object.values(d.errors).flat().join(' ') : (d.message || 'No se pudo guardar.');
+                Swal.fire('No se pudo guardar', msg, 'error');
+                return;
+            }
+            Swal.fire({ title: 'Guardado', text: d.message, icon: 'success', timer: 1500, showConfirmButton: false });
+        })
+        .catch(err => {
+            btn.disabled = false;
+            btn.innerHTML = icono;
+            if (err === 'sesion_expirada') {
+                Swal.fire({ title: 'Sesión expirada', text: 'Tu sesión expiró. Recarga la página e inicia sesión de nuevo.', icon: 'warning', confirmButtonText: 'Recargar' })
+                    .then(() => window.location.reload());
+                return;
+            }
+            Swal.fire('Error', 'Error al guardar la boleta. Intente de nuevo.', 'error');
+        });
+}
 </script>
 @endsection

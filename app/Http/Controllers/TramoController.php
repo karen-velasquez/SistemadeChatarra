@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Tramo;
 use App\Models\ContratoCamion;
 use App\Models\Empresa;
+use App\Models\Contrato;
+use App\Models\PagoProveedor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -48,6 +50,7 @@ class TramoController extends Controller
             'fecha_salida_nuevo_tramo'=> 'nullable|date',
             'tipo_tramo_nuevo'        => 'nullable|in:Internacional,Nacional',
             'documento_entrega'       => 'nullable|file|mimes:pdf,png,jpg,jpeg|max:20480',
+            'numero_boleta'           => ['nullable', 'regex:/^[A-Za-z0-9_.\/#-]{5,20}$/'],
             'lote_entrega_id'         => 'required|exists:lotes_entrega,id',
         ], [
             'peso_llegada.required'               => 'Debe ingresar el peso que llegó al destino.',
@@ -65,6 +68,7 @@ class TramoController extends Controller
             'descuento_porcentaje.max'            => 'El descuento no puede superar el 60%.',
             'lote_entrega_id.required'            => 'Debe seleccionar el lote de entrega semanal.',
             'lote_entrega_id.exists'              => 'El lote de entrega seleccionado no es válido.',
+            'numero_boleta.regex'                 => 'El número de boleta debe tener entre 5 y 20 caracteres (letras, números y - _ . / #).',
         ]);
 
         if ($validator->fails()) {
@@ -121,6 +125,7 @@ class TramoController extends Controller
             'descuento_porcentaje'   => $request->descuento_porcentaje ?: null,
             'observaciones_llegada'  => $request->observaciones_llegada,
             'documento_entrega'      => $rutaDocumento ?? $tramo->documento_entrega,
+            'numero_boleta'          => $nuevoEstado === 'Entregado' ? ($request->numero_boleta ?: null) : null,
             'lote_entrega_id'        => $request->lote_entrega_id,
         ]);
 
@@ -421,6 +426,62 @@ class TramoController extends Controller
     // sin pago de flete en su ContratoCamion, y sin haber dividido la carga
     // (Div. Carga genera tramos/CC hijos con vida propia — no es revertible
     // de forma segura desde aquí).
+    /**
+     * Entregas al cliente de un contrato, con su número de boleta, para
+     * editarlas desde "Ver contratos" → Opciones → Editar boletas.
+     */
+    public function entregasContrato($uuid)
+    {
+        $contrato = Contrato::where('uuid', $uuid)->firstOrFail();
+
+        $entregas = Tramo::with(['camion', 'cliente'])
+            ->whereHas('contratoCamion', fn($q) => $q->where('contrato_id', $contrato->id))
+            ->where('estado', 'Entregado')
+            ->orderBy('fecha_llegada')
+            ->get()
+            ->map(fn($t) => [
+                'uuid'    => $t->uuid,
+                'fecha'   => $t->fecha_llegada?->format('d/m/Y') ?? '—',
+                'placa'   => $t->camion->placa ?? '—',
+                'cliente' => $t->cliente->nombre ?? '—',
+                'peso'    => (float) $t->peso_llegada,
+                'boleta'  => $t->numero_boleta,
+            ]);
+
+        return response()->json(['entregas' => $entregas]);
+    }
+
+    /**
+     * Corrige el número de boleta de una entrega. Los pagos al proveedor de ese
+     * contrato que estaban ligados a la boleta anterior pasan a la nueva, para
+     * que la corrección no los deje sueltos.
+     */
+    public function actualizarBoleta(Request $request, $uuid)
+    {
+        $tramo = Tramo::with('contratoCamion')->where('uuid', $uuid)->firstOrFail();
+
+        $request->validate([
+            'numero_boleta' => ['nullable', 'regex:/^[A-Za-z0-9_.\/#-]{5,20}$/'],
+        ], [
+            'numero_boleta.regex' => 'El número de boleta debe tener entre 5 y 20 caracteres (letras, números y - _ . / #).',
+        ]);
+
+        $anterior = $tramo->numero_boleta;
+        $nueva    = $request->numero_boleta ?: null;
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($tramo, $anterior, $nueva) {
+            $tramo->update(['numero_boleta' => $nueva, 'updated_by' => auth()->id()]);
+
+            if ($anterior && $nueva && $anterior !== $nueva) {
+                PagoProveedor::where('contrato_id', $tramo->contratoCamion->contrato_id)
+                    ->where('numero_boleta', $anterior)
+                    ->update(['numero_boleta' => $nueva]);
+            }
+        });
+
+        return response()->json(['message' => 'Número de boleta actualizado.', 'boleta' => $nueva]);
+    }
+
     public function deshacerLlegada($uuid)
     {
         $tramo = Tramo::where('uuid', $uuid)->firstOrFail();

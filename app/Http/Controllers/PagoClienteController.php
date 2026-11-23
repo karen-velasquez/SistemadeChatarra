@@ -433,7 +433,7 @@ class PagoClienteController extends Controller
         $request->validate([
             'monto'      => 'required|numeric|min:0.01',
             'fecha_pago' => 'required|date',
-            'numero_boleta' => $this->reglasBoleta($pago->id, PagoCliente::class),
+            'numero_boleta' => $this->reglasBoleta(),
         ]);
 
         $montoAnterior = $pago->monto;

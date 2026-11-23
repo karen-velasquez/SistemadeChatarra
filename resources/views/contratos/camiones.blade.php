@@ -602,6 +602,13 @@
                                             <small class="text-muted mt-1 d-block" id="precio_venta_base_msg">Basado en el peso de llegada ingresado arriba.</small>
                                         </div>
                                     </div>
+                                    {{-- N° de boleta de la entrega: luego se elige al pagar al proveedor --}}
+                                    <div class="d-none mt-3" id="sec_boleta">
+                                        <label class="form-label fw-semibold">Número de boleta <span class="text-muted fw-normal">(opcional)</span></label>
+                                        <input type="text" class="form-control" name="numero_boleta" maxlength="20"
+                                               placeholder="5 a 20 caracteres (letras, números y - _ . / #)" title="Entre 5 y 20 caracteres (letras, números y - _ . / #)"
+                                               oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')">
+                                    </div>
                                 </div>
 
                                 {{-- Opción: Div. Carga --}}
@@ -1439,6 +1446,7 @@ function accionCamionCambiada(accion) {
     const secEmpresa        = document.getElementById('sec_empresa_factura');
     const secPrecio         = document.getElementById('sec_precio_venta');
     const secParcial        = document.getElementById('sec_parcial_cam');
+    const secBoleta         = document.getElementById('sec_boleta');
 
     // Ocultar todo primero
     secCliente.classList.add('d-none');
@@ -1446,6 +1454,8 @@ function accionCamionCambiada(accion) {
     secEmpresa.classList.add('d-none');
     secPrecio.classList.add('d-none');
     secParcial.classList.add('d-none');
+    secBoleta.classList.add('d-none');
+    secBoleta.querySelector('input').value = '';
     document.getElementById('inp_precio_ton').value             = '';
     document.getElementById('inp_precio_ton_display').value     = '';
     document.getElementById('lbl_total_venta').textContent      = '—';
@@ -1466,6 +1476,7 @@ function accionCamionCambiada(accion) {
         secTipoChatarra.classList.remove('d-none');
         secEmpresa.classList.remove('d-none');
         secPrecio.classList.remove('d-none');
+        secBoleta.classList.remove('d-none');
         calcTotalVenta();
     } else if (accion === 'div_carga') {
         secParcial.classList.remove('d-none');
@@ -1486,6 +1497,7 @@ function sincronizarCamposLlegada() {
         ['sec_empresa_factura', false],
         ['sec_precio_venta',   false],
         ['sec_parcial_cam',    false],
+        ['sec_boleta',         false],
     ].forEach(([id]) => {
         const sec = document.getElementById(id);
         if (!sec) return;

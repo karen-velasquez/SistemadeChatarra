@@ -497,7 +497,7 @@
 
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Número de boleta <span class="text-muted fw-normal">(opcional)</span></label>
-                            <input type="text" class="form-control" name="numero_boleta" inputmode="numeric" maxlength="9" pattern="\d{5,9}" placeholder="5 a 9 dígitos" title="Entre 5 y 9 dígitos" oninput="this.value = this.value.replace(/\D/g, '')">
+                            <input type="text" class="form-control" name="numero_boleta" maxlength="20" placeholder="5 a 20 caracteres" title="Entre 5 y 20 caracteres (letras, números y - _ . / #)" oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')">
                         </div>
 
                         {{-- Código solo para transferencia --}}
@@ -782,8 +782,8 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Número de boleta <span class="text-muted fw-normal">(opcional)</span></label>
-                        <input type="text" class="form-control" id="ec_boleta" inputmode="numeric" maxlength="9" pattern="\d{5,9}" placeholder="5 a 9 dígitos"
-                               oninput="this.value = this.value.replace(/\D/g, '')">
+                        <input type="text" class="form-control" id="ec_boleta" maxlength="20" placeholder="5 a 20 caracteres"
+                               oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')">
                     </div>
                     <div class="col-12">
                         <div class="alert alert-warning small py-2 mb-0">
