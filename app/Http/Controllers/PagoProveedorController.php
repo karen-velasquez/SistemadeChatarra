@@ -356,6 +356,14 @@ class PagoProveedorController extends Controller
 
     public function pagoMasivoStore(Request $request)
     {
+        // Un doble clic (o reenviar el formulario) creaba un segundo lote idéntico: cada
+        // carga de la pantalla trae un código que el servidor acepta una sola vez.
+        if (!$request->filled('_token_lote')
+            || !\Illuminate\Support\Facades\Cache::add('pago_masivo_lote:' . $request->input('_token_lote'), true, now()->addDay())) {
+            Alert::error('Pago masivo ya registrado', 'Este pago masivo ya se había enviado. Revise Tesorería → Lotes de pago antes de volver a generarlo.')->persistent(true);
+            return redirect()->route('pagos.proveedores.pago_masivo');
+        }
+
         $request->validate([
             'cuenta_origen_id' => 'required|exists:cuentas_empresa,id',
             'fecha_pago'       => 'required|date',
@@ -553,7 +561,7 @@ class PagoProveedorController extends Controller
                 </table>
             </div>";
 
-        Alert::success('Pagos registrados', $html)->toHtml()->width('46rem');
+        Alert::success('Pagos registrados', $html)->toHtml()->width('46rem')->persistent(true);
 
         return redirect()->route('pagos.proveedores.index');
     }

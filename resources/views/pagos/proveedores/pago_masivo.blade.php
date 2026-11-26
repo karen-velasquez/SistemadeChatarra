@@ -282,6 +282,7 @@
 {{-- FORM oculto para envío --}}
 <form id="form_pago_masivo" method="POST" action="{{ route('pagos.proveedores.pago_masivo.store') }}" enctype="multipart/form-data" style="display:none">
   @csrf
+  <input type="hidden" name="_token_lote" value="{{ \Illuminate\Support\Str::uuid() }}">
   <input type="hidden" name="cuenta_origen_id" id="h_cuenta_origen_id">
   <input type="hidden" name="fecha_pago"        id="h_fecha_pago">
   <input type="hidden" name="metodo_pago"        id="h_metodo_pago">
@@ -1086,7 +1087,16 @@ function abrirConfirmacion() {
     new bootstrap.Modal(document.getElementById('modalConfirmacion')).show();
 }
 
+// Un doble clic enviaba el formulario dos veces y se creaban dos lotes idénticos:
+// el envío se hace una sola vez y el botón queda bloqueado mientras se registra.
+let _enviandoLote = false;
 function confirmarYEnviar() {
+    if (_enviandoLote) return;
+    _enviandoLote = true;
+    document.querySelectorAll('[onclick="confirmarYEnviar()"]').forEach(b => {
+        b.disabled = true;
+        b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Registrando...';
+    });
     const rows = _buildRows();
 
     document.getElementById('h_cuenta_origen_id').value   = document.getElementById('cuenta_origen_id').value;

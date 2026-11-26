@@ -105,13 +105,15 @@
 
     function reiniciarContador() {
         window._sesionInicioActividad = Date.now();
+        // Solo se cierra el aviso de sesión: al cargar la página este contador se
+        // reinicia y cerraba cualquier otro mensaje (ej. "Pagos registrados") al instante.
+        if (avisoMostrado && typeof Swal !== 'undefined' && Swal.isVisible()) {
+            Swal.close();
+        }
         avisoMostrado = false;
         if (intervaloCuentaRegresiva) {
             clearInterval(intervaloCuentaRegresiva);
             intervaloCuentaRegresiva = null;
-        }
-        if (typeof Swal !== 'undefined' && Swal.isVisible()) {
-            Swal.close();
         }
     }
 

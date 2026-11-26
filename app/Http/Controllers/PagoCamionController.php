@@ -423,6 +423,14 @@ class PagoCamionController extends Controller
     // Guardar pago masivo de camiones
     public function pagoMasivoStore(Request $request)
     {
+        // Un doble clic (o reenviar el formulario) creaba un segundo lote idéntico: cada
+        // carga de la pantalla trae un código que el servidor acepta una sola vez.
+        if (!$request->filled('_token_lote')
+            || !\Illuminate\Support\Facades\Cache::add('pago_masivo_lote:' . $request->input('_token_lote'), true, now()->addDay())) {
+            Alert::error('Pago masivo ya registrado', 'Este pago masivo ya se había enviado. Revise Tesorería → Lotes de pago antes de volver a generarlo.')->persistent(true);
+            return redirect()->route('pagos.camiones.pago_masivo');
+        }
+
         $request->validate([
             'contrato_camion_ids'  => 'required|array|min:1',
             'contrato_camion_ids.*'=> 'exists:contrato_camiones,id',
@@ -607,7 +615,7 @@ class PagoCamionController extends Controller
             'lineas' => $lineas,
         ]);
 
-        Alert::success('Éxito', 'Pago masivo de camiones registrado correctamente.');
+        Alert::success('Éxito', 'Pago masivo de camiones registrado correctamente.')->persistent(true);
         return redirect()->route('pagos.camiones.pago_masivo');
     }
 
