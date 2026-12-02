@@ -605,8 +605,8 @@
                                     {{-- N° de boleta de la entrega: luego se elige al pagar al proveedor --}}
                                     <div class="d-none mt-3" id="sec_boleta">
                                         <label class="form-label fw-semibold">Número de boleta <span class="text-muted fw-normal">(opcional)</span></label>
-                                        <input type="text" class="form-control" name="numero_boleta" maxlength="20"
-                                               placeholder="5 a 20 caracteres (letras, números y - _ . / #)" title="Entre 5 y 20 caracteres (letras, números y - _ . / #)"
+                                        <input type="text" class="form-control" name="numero_boleta" maxlength="40"
+                                               placeholder="5 a 40 caracteres (letras, números y - _ . / #)" title="Entre 5 y 40 caracteres (letras, números y - _ . / #)"
                                                oninput="this.value = this.value.replace(/[^A-Za-z0-9_.\/#-]/g, '')">
                                     </div>
                                 </div>

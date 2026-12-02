@@ -50,7 +50,7 @@ class TramoController extends Controller
             'fecha_salida_nuevo_tramo'=> 'nullable|date',
             'tipo_tramo_nuevo'        => 'nullable|in:Internacional,Nacional',
             'documento_entrega'       => 'nullable|file|mimes:pdf,png,jpg,jpeg|max:20480',
-            'numero_boleta'           => ['nullable', 'regex:/^[A-Za-z0-9_.\/#-]{5,20}$/'],
+            'numero_boleta'           => ['nullable', 'regex:/^[A-Za-z0-9_.\/#-]{5,40}$/'],
             'lote_entrega_id'         => 'required|exists:lotes_entrega,id',
         ], [
             'peso_llegada.required'               => 'Debe ingresar el peso que llegó al destino.',
@@ -68,7 +68,7 @@ class TramoController extends Controller
             'descuento_porcentaje.max'            => 'El descuento no puede superar el 60%.',
             'lote_entrega_id.required'            => 'Debe seleccionar el lote de entrega semanal.',
             'lote_entrega_id.exists'              => 'El lote de entrega seleccionado no es válido.',
-            'numero_boleta.regex'                 => 'El número de boleta debe tener entre 5 y 20 caracteres (letras, números y - _ . / #).',
+            'numero_boleta.regex'                 => 'El número de boleta debe tener entre 5 y 40 caracteres (letras, números y - _ . / #).',
         ]);
 
         if ($validator->fails()) {
@@ -461,9 +461,9 @@ class TramoController extends Controller
         $tramo = Tramo::with('contratoCamion')->where('uuid', $uuid)->firstOrFail();
 
         $request->validate([
-            'numero_boleta' => ['nullable', 'regex:/^[A-Za-z0-9_.\/#-]{5,20}$/'],
+            'numero_boleta' => ['nullable', 'regex:/^[A-Za-z0-9_.\/#-]{5,40}$/'],
         ], [
-            'numero_boleta.regex' => 'El número de boleta debe tener entre 5 y 20 caracteres (letras, números y - _ . / #).',
+            'numero_boleta.regex' => 'El número de boleta debe tener entre 5 y 40 caracteres (letras, números y - _ . / #).',
         ]);
 
         $anterior = $tramo->numero_boleta;

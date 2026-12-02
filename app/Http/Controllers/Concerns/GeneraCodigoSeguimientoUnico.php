@@ -89,8 +89,8 @@ trait GeneraCodigoSeguimientoUnico
     protected function reglasBoleta(): array
     {
         return ['nullable', function ($attr, $value, $fail) {
-            if (!preg_match('/^[A-Za-z0-9_.\/#-]{5,20}$/', (string) $value)) {
-                $fail('El número de boleta debe tener entre 5 y 20 caracteres (letras, números y - _ . / #).');
+            if (!preg_match('/^[A-Za-z0-9_.\/#-]{5,40}$/', (string) $value)) {
+                $fail('El número de boleta debe tener entre 5 y 40 caracteres (letras, números y - _ . / #).');
             }
         }];
     }
