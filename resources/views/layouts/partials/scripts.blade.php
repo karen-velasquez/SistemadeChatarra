@@ -363,3 +363,216 @@
     });
 }());
 </script>
+
+<style>
+    /* Brillo visible al enfocar el recuadro de pegado, para que quede claro
+       que ya se puede presionar Ctrl+V (un <div> enfocado no lo muestra por defecto). */
+    #pegarVoucherZona:focus {
+        border-color: #0d6efd;
+        border-style: solid;
+        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+    }
+</style>
+
+<!-- Modal "Subir imagen de voucher": importar archivo o pegar (Ctrl+V) + vista previa + confirmar -->
+<div class="modal fade" id="modalPegarVoucher" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-image"></i> Subir comprobante / documento</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="file" id="pegarVoucherArchivo" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx" class="d-none">
+                <button type="button" class="btn btn-outline-primary w-100 mb-3" id="pegarVoucherImportar">
+                    <i class="bi bi-upload"></i> Importar imagen o documento
+                </button>
+
+                <div id="pegarVoucherZona" tabindex="0"
+                     class="border border-2 border-dashed rounded d-flex align-items-center justify-content-center text-center text-muted p-4"
+                     style="min-height:180px; cursor:text;">
+                    <div id="pegarVoucherMensaje">
+                        <i class="bi bi-clipboard-check fs-1 d-block mb-2"></i>
+                        Haga clic aquí y presione <strong>Ctrl+V</strong> para pegar una captura.
+                    </div>
+                    <img id="pegarVoucherPreview" class="d-none img-fluid rounded" style="max-height:300px;">
+                    <div id="pegarVoucherPreviewArchivo" class="d-none">
+                        <i class="bi bi-file-earmark-check fs-1 d-block mb-2 text-success"></i>
+                        <span id="pegarVoucherPreviewNombre" class="d-inline-block text-truncate" style="max-width:320px;" title=""></span>
+                    </div>
+                </div>
+                <div id="pegarVoucherPistaReemplazo" class="small text-muted mt-1 d-none">
+                    <i class="bi bi-arrow-repeat"></i> Haga clic en el recuadro y pegue (Ctrl+V) otra captura para reemplazarla.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-success" id="pegarVoucherConfirmar" disabled>
+                    <i class="bi bi-check-lg"></i> Usar este archivo
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Botón "Pegar imagen" junto a cada campo de voucher/comprobante: abre un modal
+// con una zona donde el usuario pega (Ctrl+V) la captura copiada (ej. con Recortes
+// de Windows), ve la vista previa, y confirma con un botón antes de que se asigne
+// al input real. Global, delegado a nivel documento: alcanza inputs agregados
+// dinámicamente (filas de lote, pago masivo, etc.) sin tocar cada vista.
+(function () {
+    let _inputObjetivo = null;
+    let _archivoElegido = null;
+
+    // Campos de archivo que admiten imagen Y PDF (comprobantes/documentos donde
+    // una captura de pantalla es una opción válida). Deliberadamente NO incluye
+    // campos solo-imagen (avatar, fotos de camión) ni solo-PDF (RUAT, carnet,
+    // licencia, documento de Contrato): ahí pegar una captura no tiene sentido.
+    const _NOMBRES_VOUCHER = ['voucher', 'comprobante_pago', 'comprobante', 'archivo', 'documento_entrega'];
+    const _SELECTOR_VOUCHER = _NOMBRES_VOUCHER.map(n => `input[type="file"][name="${n}"]`)
+        .concat(_NOMBRES_VOUCHER.map(n => `input[type="file"][name$="[${n}]"]`))
+        .concat([
+            'input[type="file"][name="documentos[]"]',
+            // Pagos masivos (proveedores/camión): algunos ya traen name="vouchers[id]"
+            // al crearse, otros solo reciben su name real al enviar el formulario y
+            // mientras tanto solo tienen id/clase — se cubren ambos casos.
+            'input[type="file"][name^="vouchers["]',
+            'input[type="file"][name^="split_vouchers["]',
+            'input[type="file"].voucher_input',
+            'input[type="file"][id^="voucher_input_"]',
+            'input[type="file"][id^="voucher_f_"]',
+            'input[type="file"][id^="split_voucher_"]',
+        ])
+        .join(', ');
+
+    function _marcarInputsVoucherPegables(raiz) {
+        const candidatos = raiz.matches?.(_SELECTOR_VOUCHER) ? [raiz] : [];
+        candidatos.concat(Array.from(raiz.querySelectorAll?.(_SELECTOR_VOUCHER) || [])).forEach(function (input) {
+            if (input.dataset.pegadoListo) return;
+            input.dataset.pegadoListo = '1';
+            input.classList.add('d-none'); // el modal reemplaza el "Choose File" nativo
+
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.className = 'btn btn-outline-secondary btn-sm mt-1';
+            boton.innerHTML = '<i class="bi bi-image"></i> Subir imagen';
+            boton.addEventListener('click', function () { _abrirModalPegar(input); });
+            input.insertAdjacentElement('afterend', boton);
+
+            const confirmacion = document.createElement('div');
+            confirmacion.className = 'small text-success mt-1 d-none';
+            confirmacion.dataset.confirmacionPegado = '1';
+            boton.insertAdjacentElement('afterend', confirmacion);
+
+            input.addEventListener('change', function () {
+                if (input.dataset.pegadoAhora) {
+                    delete input.dataset.pegadoAhora;
+                } else {
+                    // Archivo elegido manualmente (no vía el botón "Subir imagen"):
+                    // oculta la confirmación anterior para no dejar un aviso viejo.
+                    confirmacion.classList.add('d-none');
+                }
+            });
+        });
+    }
+
+    function _abrirModalPegar(input) {
+        _inputObjetivo = input;
+        _archivoElegido = null;
+        document.getElementById('pegarVoucherArchivo').value = '';
+        document.getElementById('pegarVoucherMensaje').classList.remove('d-none');
+        document.getElementById('pegarVoucherPreview').classList.add('d-none');
+        document.getElementById('pegarVoucherPreviewArchivo').classList.add('d-none');
+        document.getElementById('pegarVoucherPistaReemplazo').classList.add('d-none');
+        document.getElementById('pegarVoucherConfirmar').disabled = true;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalPegarVoucher')).show();
+        setTimeout(() => document.getElementById('pegarVoucherZona').focus(), 200);
+    }
+
+    function _mostrarVistaPrevia(archivo) {
+        if (!archivo) return;
+        _archivoElegido = archivo;
+
+        const preview = document.getElementById('pegarVoucherPreview');
+        const previewArchivo = document.getElementById('pegarVoucherPreviewArchivo');
+
+        if (archivo.type.startsWith('image/')) {
+            preview.src = URL.createObjectURL(archivo);
+            preview.classList.remove('d-none');
+            previewArchivo.classList.add('d-none');
+        } else {
+            // PDF u otro documento: no se puede previsualizar como imagen,
+            // se confirma con el nombre del archivo en su lugar.
+            const nombreEl = document.getElementById('pegarVoucherPreviewNombre');
+            nombreEl.textContent = archivo.name;
+            nombreEl.title = archivo.name;
+            previewArchivo.classList.remove('d-none');
+            preview.classList.add('d-none');
+        }
+
+        document.getElementById('pegarVoucherMensaje').classList.add('d-none');
+        document.getElementById('pegarVoucherPistaReemplazo').classList.remove('d-none');
+        document.getElementById('pegarVoucherConfirmar').disabled = false;
+    }
+
+    document.getElementById('pegarVoucherImportar').addEventListener('click', function () {
+        document.getElementById('pegarVoucherArchivo').click();
+    });
+
+    document.getElementById('pegarVoucherArchivo').addEventListener('change', function (e) {
+        _mostrarVistaPrevia(e.target.files[0]);
+    });
+
+    document.getElementById('pegarVoucherZona').addEventListener('paste', function (e) {
+        const items = (e.clipboardData || window.clipboardData)?.items;
+        if (!items) return;
+        const item = Array.from(items).find(it => it.type.startsWith('image/'));
+        if (!item) return;
+
+        const archivo = item.getAsFile();
+        if (!archivo) return;
+
+        e.preventDefault();
+        _mostrarVistaPrevia(archivo);
+    });
+
+    document.getElementById('pegarVoucherConfirmar').addEventListener('click', function () {
+        if (!_inputObjetivo || !_archivoElegido) return;
+
+        const extension = _archivoElegido.type.split('/')[1] || 'png';
+        const renombrado = new File([_archivoElegido], `voucher_${Date.now()}.${extension}`, { type: _archivoElegido.type });
+
+        const dt = new DataTransfer();
+        dt.items.add(renombrado);
+        _inputObjetivo.files = dt.files;
+        _inputObjetivo.dataset.pegadoAhora = '1';
+        _inputObjetivo.dispatchEvent(new Event('change', { bubbles: true }));
+
+        const confirmacion = _inputObjetivo.nextElementSibling.nextElementSibling;
+        if (confirmacion?.dataset?.confirmacionPegado) {
+            confirmacion.innerHTML = '<i class="bi bi-check-circle-fill"></i> Voucher cargado correctamente.';
+            confirmacion.classList.remove('d-none');
+        }
+
+        bootstrap.Modal.getInstance(document.getElementById('modalPegarVoucher')).hide();
+    });
+
+    document.addEventListener('DOMContentLoaded', function () {
+        _marcarInputsVoucherPegables(document);
+
+        // Varias vistas inyectan filas/tablas con inputs de voucher vía
+        // innerHTML (ej. Lotes de Pago, codigo_body) en vez de abrir un modal
+        // Bootstrap, así que 'shown.bs.modal' no las alcanza. Un observer
+        // global cubre cualquier inserción dinámica sin tocar cada vista.
+        new MutationObserver(function (mutaciones) {
+            mutaciones.forEach(function (m) {
+                m.addedNodes.forEach(function (nodo) {
+                    if (nodo.nodeType !== 1) return;
+                    _marcarInputsVoucherPegables(nodo);
+                });
+            });
+        }).observe(document.body, { childList: true, subtree: true });
+    });
+}());
+</script>
