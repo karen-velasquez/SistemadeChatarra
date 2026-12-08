@@ -78,9 +78,9 @@ class NewReportController extends Controller
         $titulo  = $this->tituloReporte($tab);
         $filtros = $this->filtrosLegibles($tab, $request, $fechaInicio, $fechaFin);
         $totales = $this->totalesLegibles($tab, $reporte);
-        [$columnas, $filas, $tiposColumna] = $this->prepararFilasExport($tab, $reporte);
+        [$columnas, $filas, $tiposColumna, $tiposFila] = array_pad($this->prepararFilasExport($tab, $reporte), 4, []);
         $nombreArchivo = 'reporte_' . $tab . '_' . now()->format('Ymd_His') . '.xlsx';
-        return Excel::download(new ArrayExport($titulo, $filtros, $columnas, $filas, $totales, $tiposColumna),$nombreArchivo);
+        return Excel::download(new ArrayExport($titulo, $filtros, $columnas, $filas, $totales, $tiposColumna, $tiposFila),$nombreArchivo);
     }
     private function tituloReporte(string $tab): string
     {
@@ -154,7 +154,7 @@ class NewReportController extends Controller
 
     private function reporteDeudasProveedores(Request $request): array
     {
-        $query = Contrato::with(['proveedor', 'pagosProveedor'])->whereNull('deleted_at')->whereNotNull('proveedor_id');
+        $query = Contrato::with(['proveedor', 'pagosProveedor', 'contratoCamiones.camion', 'contratoCamiones.tramos'])->whereNull('deleted_at')->whereNotNull('proveedor_id');
         if ($request->filled('proveedor_id')) {
             $query->where('proveedor_id', $request->proveedor_id);
         }
@@ -328,9 +328,12 @@ class NewReportController extends Controller
                 ];
 
             default: // deudas_proveedores
-                return [
-                    ['Fecha', 'Contrato', 'Proveedor', 'Estado', 'Toneladas Recibidas', 'Monto Total', 'Pagado', 'Pendiente', 'Moneda'],
-                    $reporte['items']->map(fn ($c) => [
+                $columnas = ['Fecha', 'Contrato', 'Proveedor', 'Estado', 'Toneladas Recibidas', 'Monto Total', 'Pagado', 'Pendiente', 'Moneda'];
+                $tiposColumna = ['centro', 'texto', 'texto', 'centro', 'numero', 'numero', 'numero', 'numero', 'centro'];
+                $filas = [];
+                $tiposFila = [];
+                foreach ($reporte['items'] as $c) {
+                    $filas[] = [
                         $c->fecha_inicio?->format('d/m/Y') ?? '—',
                         $c->numero_contrato,
                         $c->proveedor->nombre ?? '—',
@@ -340,9 +343,31 @@ class NewReportController extends Controller
                         (float) $c->total_pagado_proveedor,
                         (float) $c->saldo_pendiente_proveedor,
                         $c->moneda,
-                    ])->toArray(),
-                    ['centro', 'texto', 'texto', 'centro', 'numero', 'numero', 'numero', 'numero', 'centro'],
-                ];
+                    ];
+                    $tiposFila[] = 'dato';
+
+                    // Debajo de cada contrato: los camiones relacionados, con su
+                    // placa, el estado del tramo (entregado al cliente / en ruta /
+                    // transbordando) y el N° de boleta si lo tiene (vacío si no).
+                    foreach ($c->contratoCamiones as $cc) {
+                        $tramosFinales = $cc->tramos->filter(fn ($t) => $t->esFinal());
+                        foreach ($tramosFinales as $t) {
+                            $filas[] = [
+                                '',
+                                'Camión: ' . ($cc->camion->placa ?? '—'),
+                                $t->estado === 'Entregado' ? 'Entregado al cliente' : $t->estado,
+                                '',
+                                '',
+                                '',
+                                '',
+                                $t->numero_boleta ? ('Boleta: ' . $t->numero_boleta) : '',
+                                '',
+                            ];
+                            $tiposFila[] = 'detalle';
+                        }
+                    }
+                }
+                return [$columnas, $filas, $tiposColumna, $tiposFila];
         }
     }
 }

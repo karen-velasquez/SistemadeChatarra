@@ -11,7 +11,7 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 class ArrayExport implements FromArray, WithTitle, WithEvents, ShouldAutoSize
 {
-    public function __construct(private string $titulo,private array $filtros,private array $columnas,private array $filas,private array $totales = [],private array $tiposColumna = []) 
+    public function __construct(private string $titulo,private array $filtros,private array $columnas,private array $filas,private array $totales = [],private array $tiposColumna = [],private array $tiposFila = [])
         {}
     public function array(): array
     {
@@ -68,10 +68,14 @@ class ArrayExport implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                 $fila++;
 
                 $primeraFilaDatos = $fila;
-                foreach ($this->filas as $registro) {
+                $filasDetalle = [];
+                foreach ($this->filas as $idx => $registro) {
                     foreach ($registro as $i => $valor) {
                         $col_letra = Coordinate::stringFromColumnIndex($i + 1);
                         $sheet->setCellValue("{$col_letra}{$fila}", $valor);
+                    }
+                    if (($this->tiposFila[$idx] ?? 'dato') === 'detalle') {
+                        $filasDetalle[] = $fila;
                     }
                     $fila++;
                 }
@@ -86,6 +90,13 @@ class ArrayExport implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                             $sheet->getStyle("A{$r}:{$ultimaColumna}{$r}")->getFill()
                                 ->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($grisAlterno);
                         }
+                    }
+                    // Sub-filas de detalle (ej. camiones bajo un contrato): cursiva,
+                    // más angostas y sin el resaltado alterno de las filas de dato.
+                    foreach ($filasDetalle as $r) {
+                        $sheet->getStyle("A{$r}:{$ultimaColumna}{$r}")->getFont()->setItalic(true)->setSize(10);
+                        $sheet->getStyle("A{$r}:{$ultimaColumna}{$r}")->getFill()->setFillType(Fill::FILL_NONE);
+                        $sheet->getRowDimension($r)->setRowHeight(16);
                     }
 
                     foreach ($this->columnas as $i => $col) {
