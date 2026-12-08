@@ -83,6 +83,7 @@
                                 <option value="pagada" {{ request('estado_deuda') == 'pagada' ? 'selected' : '' }}>Pagada</option>
                             </select>
                         </div>
+                        @include('reports._orden_fecha')
                     </div>
                 </form>
 
@@ -191,6 +192,7 @@
                                 <option value="pagada" {{ request('estado_deuda') == 'pagada' ? 'selected' : '' }}>Pagada</option>
                             </select>
                         </div>
+                        @include('reports._orden_fecha')
                     </div>
                 </form>
 
@@ -308,6 +310,7 @@
                                 <option value="cobrado" {{ request('estado_cobro') == 'cobrado' ? 'selected' : '' }}>Cobrado</option>
                             </select>
                         </div>
+                        @include('reports._orden_fecha')
                     </div>
                 </form>
                 <hr class="my-4">
@@ -422,6 +425,7 @@
                                 @endforeach
                             </select>
                         </div>
+                        @include('reports._orden_fecha')
                     </div>
                 </form>
                 <hr class="my-4">

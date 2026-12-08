@@ -20,6 +20,7 @@ class ReporteController extends Controller
     {
         $fechaInicio = $request->fecha_inicio ?? now()->startOfMonth()->format('Y-m-d');
         $fechaFin = $request->fecha_fin ?? now()->format('Y-m-d');
+        $ordenFecha = $request->orden_fecha === 'asc' ? 'asc' : 'desc';
         $proveedores = Proveedor::with('pais')->whereNull('deleted_at')->orderBy('nombre')->get();
         $clientes = Cliente::with('pais')->whereNull('deleted_at')->orderBy('nombre')->get();
         $contratosQuery = Contrato::with(['proveedor', 'cliente'])->whereNull('deleted_at');
@@ -38,16 +39,16 @@ class ReporteController extends Controller
         if ($contratosIds->isNotEmpty()) {
             $pagosProveedor->whereIn('contrato_id', $contratosIds);
         }
-        $pagosProveedor = $pagosProveedor->get();
-        $cobrosCliente = PagoCliente::with(['tramo.contratoCamion.contrato.cliente'])->whereNull('deleted_at')->whereBetween('fecha_pago', [$fechaInicio, $fechaFin]); 
-        $cobrosCliente = $cobrosCliente->get();
+        $pagosProveedor = $pagosProveedor->orderBy('fecha_pago', $ordenFecha)->get();
+        $cobrosCliente = PagoCliente::with(['tramo.contratoCamion.contrato.cliente'])->whereNull('deleted_at')->whereBetween('fecha_pago', [$fechaInicio, $fechaFin]);
+        $cobrosCliente = $cobrosCliente->orderBy('fecha_pago', $ordenFecha)->get();
         $gastosExtras = GastoExtra::with(['contrato.proveedor'])->whereNull('deleted_at')->whereBetween('fecha', [$fechaInicio, $fechaFin]);
         if ($contratosIds->isNotEmpty()) {
             $gastosExtras->whereIn('contrato_id', $contratosIds);
         }
-        $gastosExtras = $gastosExtras->get();
+        $gastosExtras = $gastosExtras->orderBy('fecha', $ordenFecha)->get();
         $pagosCamiones = PagoCamion::with(['contratoCamion.contrato.proveedor'])->whereNull('deleted_at')->whereBetween('fecha_pago', [$fechaInicio, $fechaFin]);
-        $pagosCamiones = $pagosCamiones->get();
+        $pagosCamiones = $pagosCamiones->orderBy('fecha_pago', $ordenFecha)->get();
         $totalCompras = $pagosProveedor->sum(function ($pago) {return $this->convertirABob($pago->monto,$pago->moneda_pago,$pago->tipo_cambio);});
         $totalVentas = $cobrosCliente->sum(function ($pago) {return $this->convertirABob($pago->monto,$pago->moneda_pago ?? 'BOB',$pago->tipo_cambio ?? null);});
         $totalGastosExtras = $gastosExtras->sum('monto_bolivianos');
@@ -128,6 +129,7 @@ class ReporteController extends Controller
         $proveedorId = $request->proveedor_id ?? null;
         $clienteId = $request->cliente_id ?? null;
         $tipoContrato = $request->tipo_contrato ?? null;
+        $ordenFecha = $request->orden_fecha === 'asc' ? 'asc' : 'desc';
 
         return Excel::download(
             new ReporteGeneralExport(
@@ -135,7 +137,8 @@ class ReporteController extends Controller
                 $fechaFin,
                 $proveedorId,
                 $clienteId,
-                $tipoContrato
+                $tipoContrato,
+                $ordenFecha
             ),
             'reporte_general_' . now()->format('Ymd_His') . '.xlsx'
         );

@@ -47,6 +47,11 @@ class NewReportController extends Controller
         $data['reporte'] = $tieneFiltros ? $this->construirReporte($tab, $request, $fechaInicio, $fechaFin) : $this->reporteVacio($tab);
         return view('reports.index', $data);
     }
+    private function ordenFecha(Request $request): string
+    {
+        return $request->orden_fecha === 'asc' ? 'asc' : 'desc';
+    }
+
     private function reporteVacio(string $tab): array
     {
         switch ($tab) {
@@ -166,7 +171,7 @@ class NewReportController extends Controller
             $query->whereDate('fecha_inicio', '<=', $request->fecha_fin);
         }
 
-        $contratos = $query->get();
+        $contratos = $query->orderBy('fecha_inicio', $this->ordenFecha($request))->get();
         if ($request->filled('estado_deuda')) {
             $contratos = $contratos->filter(function ($c) use ($request) {
                 $tieneDeuda = $c->saldo_pendiente_proveedor > 0;
@@ -193,7 +198,7 @@ class NewReportController extends Controller
             $query->whereDate('fecha_asignacion', '<=', $request->fecha_fin);
         }
 
-        $items = $query->get();
+        $items = $query->orderBy('fecha_asignacion', $this->ordenFecha($request))->get();
 
         if ($request->filled('estado_deuda')) {
             $items = $items->filter(function ($cc) use ($request) {
@@ -229,7 +234,7 @@ class NewReportController extends Controller
             $query->whereDate('fecha_llegada', '<=', $request->fecha_fin);
         }
 
-        $tramos = $query->get();
+        $tramos = $query->orderBy('fecha_llegada', $this->ordenFecha($request))->get();
 
         if ($request->filled('estado_cobro')) {
             $tramos = $tramos->filter(function ($t) use ($request) {
@@ -256,7 +261,7 @@ class NewReportController extends Controller
             $query->where('categoria', $request->categoria);
         }
 
-        $movimientos = $query->orderByDesc('fecha')->get();
+        $movimientos = $query->orderBy('fecha', $this->ordenFecha($request))->get();
         $ingresos = (float) $movimientos->where('tipo', 'ingreso')->sum('monto_bolivianos');
         $egresos  = (float) $movimientos->where('tipo', 'egreso')->sum('monto_bolivianos');
         $porCategoria = $movimientos->groupBy('categoria')->map(function ($grupo) {

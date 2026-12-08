@@ -25,14 +25,16 @@ class ReporteGeneralExport implements FromView, ShouldAutoSize, WithStyles, With
     protected $proveedorId;
     protected $clienteId;
     protected $tipoContrato;
+    protected $ordenFecha;
 
-    public function __construct($fechaInicio, $fechaFin, $proveedorId = null, $clienteId = null, $tipoContrato = null)
+    public function __construct($fechaInicio, $fechaFin, $proveedorId = null, $clienteId = null, $tipoContrato = null, $ordenFecha = 'desc')
     {
         $this->fechaInicio = $fechaInicio;
         $this->fechaFin = $fechaFin;
         $this->proveedorId = $proveedorId;
         $this->clienteId = $clienteId;
         $this->tipoContrato = $tipoContrato;
+        $this->ordenFecha = $ordenFecha === 'asc' ? 'asc' : 'desc';
     }
 
     public function view(): View
@@ -67,6 +69,8 @@ class ReporteGeneralExport implements FromView, ShouldAutoSize, WithStyles, With
 
         $contratosIds = $contratosQuery->pluck('id');
 
+        $ordenFecha = $this->ordenFecha;
+
         $pagosProveedor = PagoProveedor::with('contrato.proveedor')
             ->whereNull('deleted_at')
             ->whereBetween('fecha_pago', [$fechaInicio, $fechaFin]);
@@ -75,7 +79,7 @@ class ReporteGeneralExport implements FromView, ShouldAutoSize, WithStyles, With
             $pagosProveedor->whereIn('contrato_id', $contratosIds);
         }
 
-        $pagosProveedor = $pagosProveedor->get();
+        $pagosProveedor = $pagosProveedor->orderBy('fecha_pago', $ordenFecha)->get();
 
         $gastosExtras = GastoExtra::with('contrato.proveedor')
             ->whereNull('deleted_at')
@@ -85,16 +89,18 @@ class ReporteGeneralExport implements FromView, ShouldAutoSize, WithStyles, With
             $gastosExtras->whereIn('contrato_id', $contratosIds);
         }
 
-        $gastosExtras = $gastosExtras->get();
+        $gastosExtras = $gastosExtras->orderBy('fecha', $ordenFecha)->get();
 
         $cobrosCliente = PagoCliente::with(['tramo.contratoCamion.contrato.cliente'])
             ->whereNull('deleted_at')
             ->whereBetween('fecha_pago', [$fechaInicio, $fechaFin])
+            ->orderBy('fecha_pago', $ordenFecha)
             ->get();
 
         $pagosCamiones = PagoCamion::with(['contratoCamion.contrato.proveedor', 'contratoCamion.camion'])
             ->whereNull('deleted_at')
             ->whereBetween('fecha_pago', [$fechaInicio, $fechaFin])
+            ->orderBy('fecha_pago', $ordenFecha)
             ->get();
 
         return view('reportes.excel.general', compact(
