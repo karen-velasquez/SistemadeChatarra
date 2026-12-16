@@ -117,8 +117,10 @@
                 } else if (data.estado === 'error') {
                     detenerPolling();
                     mostrarAlerta('danger', 'Ocurrió un error al generar el PDF. Intente de nuevo.');
+                } else if (window.htmlProgresoImpresion) {
+                    mostrarAlerta('info', window.htmlProgresoImpresion(data)
+                        + '<div class="small mt-2"><i class="bi bi-bell me-1"></i>Puede seguir usando el sistema: la campanita de arriba le avisará en verde cuando esté lista.</div>');
                 }
-                // 'pendiente' / 'procesando': sigue esperando, no hace nada más.
             })
             .catch(() => {
                 detenerPolling();
@@ -154,6 +156,8 @@
                     mostrarAlerta('danger', primerError);
                     return;
                 }
+                window.dispatchEvent(new Event('impresion-masiva:iniciada'));
+                mostrarAlerta('info', '<i class="bi bi-bell me-1"></i>Se está generando en segundo plano. Puede seguir usando el sistema: la campanita de arriba le avisará en verde cuando esté lista.');
                 intervalo = setInterval(() => consultarEstado(data.uuid), 4000);
             })
             .catch((err) => {

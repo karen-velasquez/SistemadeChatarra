@@ -41,7 +41,7 @@ class GenerarImpresionMasivaJob implements ShouldQueue
             return;
         }
 
-        $impresion->update(['estado' => 'procesando']);
+        $impresion->update(['estado' => 'procesando', 'iniciado_at' => now(), 'procesados' => 0]);
 
         try {
             $desde = $impresion->desde->format('Y-m-d');
@@ -53,7 +53,9 @@ class GenerarImpresionMasivaJob implements ShouldQueue
                 return;
             }
 
-            $ruta = $this->generarPdfUnico($documentos, $impresion->uuid, $desde, $hasta);
+            $impresion->update(['total' => count($documentos)]);
+
+            $ruta = $this->generarPdfUnico($documentos, $impresion, $desde, $hasta);
 
             $impresion->update(['estado' => 'listo', 'ruta_archivo' => $ruta]);
         } catch (\Throwable $e) {
@@ -145,7 +147,7 @@ class GenerarImpresionMasivaJob implements ShouldQueue
         return $documentos;
     }
 
-    private function generarPdfUnico(array $documentos, string $uuid, string $desde, string $hasta): string
+    private function generarPdfUnico(array $documentos, ImpresionMasiva $impresion, string $desde, string $hasta): string
     {
         $indicePdf = Pdf::loadView('pdf.impresion-masiva-indice', [
             'documentos' => $documentos,
@@ -161,28 +163,34 @@ class GenerarImpresionMasivaJob implements ShouldQueue
         unlink($tmpIndice);
 
         foreach ($documentos as $doc) {
-            $path = Storage::disk('public')->path($doc['archivo']);
-            if (!file_exists($path)) continue;
+            // finally: el avance cuenta también los documentos omitidos (archivo
+            // faltante o PDF corrupto), si no la barra nunca llegaría al 100%.
+            try {
+                $path = Storage::disk('public')->path($doc['archivo']);
+                if (!file_exists($path)) continue;
 
-            $mime = mime_content_type($path);
+                $mime = mime_content_type($path);
 
-            if (str_starts_with($mime, 'image/')) {
-                $tmpImagen = tempnam(sys_get_temp_dir(), 'img_') . '.pdf';
-                file_put_contents($tmpImagen, $this->imagenComoPdf($path, $mime)->output());
-                $this->agregarPaginasDesdeArchivo($fpdi, $tmpImagen, $doc['referencia']);
-                unlink($tmpImagen);
-            } else {
-                // Un PDF corrupto o protegido de un documento viejo no debe
-                // tumbar la fusión completa: se omite y se sigue con el resto.
-                try {
-                    $this->agregarPaginasDesdeArchivo($fpdi, $path, $doc['referencia']);
-                } catch (\Throwable $e) {
-                    continue;
+                if (str_starts_with($mime, 'image/')) {
+                    $tmpImagen = tempnam(sys_get_temp_dir(), 'img_') . '.pdf';
+                    file_put_contents($tmpImagen, $this->imagenComoPdf($path, $mime)->output());
+                    $this->agregarPaginasDesdeArchivo($fpdi, $tmpImagen, $doc['referencia']);
+                    unlink($tmpImagen);
+                } else {
+                    // Un PDF corrupto o protegido de un documento viejo no debe
+                    // tumbar la fusión completa: se omite y se sigue con el resto.
+                    try {
+                        $this->agregarPaginasDesdeArchivo($fpdi, $path, $doc['referencia']);
+                    } catch (\Throwable $e) {
+                        continue;
+                    }
                 }
+            } finally {
+                $impresion->increment('procesados');
             }
         }
 
-        $rutaRelativa = 'impresiones_masivas/' . $uuid . '.pdf';
+        $rutaRelativa = 'impresiones_masivas/' . $impresion->uuid . '.pdf';
         Storage::disk('public')->put($rutaRelativa, $fpdi->Output('S'));
 
         return $rutaRelativa;

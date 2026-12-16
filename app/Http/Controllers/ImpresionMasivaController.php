@@ -52,11 +52,37 @@ class ImpresionMasivaController extends Controller
             ->where('user_id', auth()->id())
             ->firstOrFail();
 
-        return response()->json([
-            'estado' => $impresion->estado,
-            'url'    => $impresion->estado === 'listo' ? route('impresion_masiva.descargar', $impresion->uuid) : null,
-            'error'  => $impresion->error,
+        return response()->json($this->datosProgreso($impresion) + [
+            'error' => $impresion->error,
         ]);
+    }
+
+    // Alimenta la campanita de notificaciones del header (visible en todos los módulos).
+    public function recientes()
+    {
+        $items = ImpresionMasiva::where('user_id', auth()->id())
+            ->where('created_at', '>=', now()->subDay())
+            ->latest()
+            ->take(5)
+            ->get()
+            ->map(fn ($i) => $this->datosProgreso($i) + [
+                'uuid'  => $i->uuid,
+                'rango' => $i->desde->format('d/m/Y') . ' al ' . $i->hasta->format('d/m/Y'),
+                'hora'  => $i->created_at->format('H:i'),
+            ]);
+
+        return response()->json($items);
+    }
+
+    private function datosProgreso(ImpresionMasiva $i): array
+    {
+        return [
+            'estado'             => $i->estado,
+            'total'              => $i->total,
+            'procesados'         => $i->procesados,
+            'segundos_restantes' => $i->segundos_restantes,
+            'url'                => $i->estado === 'listo' ? route('impresion_masiva.descargar', $i->uuid) : null,
+        ];
     }
 
     public function descargar(string $uuid)
