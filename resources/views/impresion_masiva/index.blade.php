@@ -110,7 +110,9 @@
             .then(data => {
                 if (data.estado === 'listo') {
                     detenerPolling();
-                    mostrarAlerta('success', 'El PDF está listo. <a href="' + data.url + '" target="_blank" class="alert-link">Abrir / Descargar</a>');
+                    mostrarAlerta('success', 'El PDF está listo. '
+                        + '<a href="' + data.url + '" target="_blank" class="btn btn-outline-primary btn-sm ms-2"><i class="bi bi-eye me-1"></i>Abrir</a>'
+                        + '<a href="' + data.url + '?download=1" class="btn btn-outline-success btn-sm ms-1"><i class="bi bi-download me-1"></i>Descargar</a>');
                 } else if (data.estado === 'sin_documentos') {
                     detenerPolling();
                     mostrarAlerta('warning', 'No se encontraron documentos adjuntos en ese rango de fechas.');

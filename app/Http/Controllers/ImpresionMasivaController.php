@@ -85,7 +85,7 @@ class ImpresionMasivaController extends Controller
         ];
     }
 
-    public function descargar(string $uuid)
+    public function descargar(Request $request, string $uuid)
     {
         $impresion = ImpresionMasiva::where('uuid', $uuid)
             ->where('user_id', auth()->id())
@@ -94,6 +94,11 @@ class ImpresionMasivaController extends Controller
 
         $path = Storage::disk('public')->path($impresion->ruta_archivo);
         abort_unless(file_exists($path), 404);
+
+        if ($request->boolean('download')) {
+            $nombre = 'impresion_masiva_' . $impresion->desde->format('Y-m-d') . '_a_' . $impresion->hasta->format('Y-m-d') . '.pdf';
+            return response()->download($path, $nombre);
+        }
 
         return response()->file($path, ['Content-Type' => 'application/pdf']);
     }

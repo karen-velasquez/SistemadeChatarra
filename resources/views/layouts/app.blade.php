@@ -146,7 +146,10 @@
             if (i.estado === 'listo') {
                 icono = '<i class="bi bi-check-circle-fill text-success"></i>';
                 texto = '<span class="text-success fw-semibold">Lista para descargar</span>';
-                extra = `<a href="${i.url}" target="_blank" class="small">Abrir / Descargar</a>`;
+                extra = `<div class="d-flex gap-1 mt-1">
+                            <a href="${i.url}" target="_blank" class="btn btn-outline-primary btn-sm py-0"><i class="bi bi-eye me-1"></i>Abrir</a>
+                            <a href="${i.url}?download=1" class="btn btn-outline-success btn-sm py-0"><i class="bi bi-download me-1"></i>Descargar</a>
+                         </div>`;
             } else if (i.estado === 'error') {
                 icono = '<i class="bi bi-x-circle-fill text-danger"></i>';
                 texto = '<span class="text-danger">Error al generar</span>';
