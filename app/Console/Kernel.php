@@ -17,6 +17,15 @@ class Kernel extends ConsoleKernel
             ->weeklyOn(5, '23:00') // viernes 23:00
             ->withoutOverlapping()
             ->runInBackground();
+
+        // Procesa la cola (jobs en segundo plano, ej. Impresión Masiva) cada
+        // minuto. --stop-when-empty hace que el comando termine solo apenas no
+        // queda trabajo pendiente, en vez de quedar corriendo indefinidamente
+        // — necesario en hosting compartido, donde no hay un worker persistente.
+        $schedule->command('queue:work --stop-when-empty --max-time=50')
+            ->everyMinute()
+            ->withoutOverlapping()
+            ->runInBackground();
     }
 
     /**

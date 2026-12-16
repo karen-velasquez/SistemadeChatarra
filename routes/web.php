@@ -159,6 +159,8 @@ use Illuminate\Support\Facades\Route;
     // Impresión masiva
     Route::get('impresion-masiva', [App\Http\Controllers\ImpresionMasivaController::class, 'index'])->name('impresion_masiva.index')->middleware('permission:impresion_masiva.index');
     Route::post('impresion-masiva/buscar', [App\Http\Controllers\ImpresionMasivaController::class, 'buscar'])->name('impresion_masiva.buscar')->middleware('permission:impresion_masiva.index');
+    Route::get('impresion-masiva/estado/{uuid}', [App\Http\Controllers\ImpresionMasivaController::class, 'estado'])->name('impresion_masiva.estado')->middleware('permission:impresion_masiva.index');
+    Route::get('impresion-masiva/descargar/{uuid}', [App\Http\Controllers\ImpresionMasivaController::class, 'descargar'])->name('impresion_masiva.descargar')->middleware('permission:impresion_masiva.index');
 
     // Empleados
     Route::get('empleados',[App\Http\Controllers\EmpleadoController::class,'index'])->name('empleados.index')->middleware('permission:empleados.index');

@@ -32,7 +32,9 @@
                 </div>
             @endif
 
-            <form action="{{ route('impresion_masiva.buscar') }}" method="POST" target="_blank">
+            <div id="im_alerta" class="alert d-none" role="alert"></div>
+
+            <form id="formImpresionMasiva" action="{{ route('impresion_masiva.buscar') }}" method="POST">
                 @csrf
                 <div class="row g-3 align-items-end">
                     <div class="col-md-3">
@@ -70,7 +72,7 @@
                 </div>
 
                 <div class="mt-4">
-                    <button type="submit" class="btn btn-primary">
+                    <button type="submit" class="btn btn-primary" id="im_btn_generar">
                         <i class="bi bi-printer me-1"></i>Generar PDF para imprimir
                     </button>
                 </div>
@@ -78,4 +80,92 @@
         </div>
     </div>
 </section>
+
+@push('scripts')
+<script>
+(function () {
+    const form = document.getElementById('formImpresionMasiva');
+    const btn = document.getElementById('im_btn_generar');
+    const alerta = document.getElementById('im_alerta');
+    let intervalo = null;
+
+    function mostrarAlerta(tipo, mensaje) {
+        alerta.className = 'alert alert-' + tipo;
+        alerta.innerHTML = mensaje;
+        alerta.classList.remove('d-none');
+    }
+
+    function detenerPolling() {
+        if (intervalo) clearInterval(intervalo);
+        intervalo = null;
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-printer me-1"></i>Generar PDF para imprimir';
+    }
+
+    function consultarEstado(uuid) {
+        fetch('{{ url('impresion-masiva/estado') }}/' + uuid, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        })
+            .then(r => r.json())
+            .then(data => {
+                if (data.estado === 'listo') {
+                    detenerPolling();
+                    mostrarAlerta('success', 'El PDF está listo. <a href="' + data.url + '" target="_blank" class="alert-link">Abrir / Descargar</a>');
+                } else if (data.estado === 'sin_documentos') {
+                    detenerPolling();
+                    mostrarAlerta('warning', 'No se encontraron documentos adjuntos en ese rango de fechas.');
+                } else if (data.estado === 'error') {
+                    detenerPolling();
+                    mostrarAlerta('danger', 'Ocurrió un error al generar el PDF. Intente de nuevo.');
+                }
+                // 'pendiente' / 'procesando': sigue esperando, no hace nada más.
+            })
+            .catch(() => {
+                detenerPolling();
+                mostrarAlerta('danger', 'No se pudo consultar el estado de la generación. Intente de nuevo.');
+            });
+    }
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generando, esto puede tardar unos minutos...';
+        alerta.classList.add('d-none');
+
+        fetch(form.action, {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': document.querySelector('input[name=_token]').value,
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json',
+            },
+            body: new FormData(form),
+        })
+            .then(r => {
+                if (r.status === 419 || r.redirected) {
+                    throw new Error('sesion_expirada');
+                }
+                return r.json().then(data => ({ ok: r.ok, data }));
+            })
+            .then(({ ok, data }) => {
+                if (!ok) {
+                    const primerError = data.errors ? Object.values(data.errors)[0][0] : (data.message || 'No se pudo iniciar la generación.');
+                    detenerPolling();
+                    mostrarAlerta('danger', primerError);
+                    return;
+                }
+                intervalo = setInterval(() => consultarEstado(data.uuid), 4000);
+            })
+            .catch((err) => {
+                detenerPolling();
+                if (err.message === 'sesion_expirada') {
+                    mostrarAlerta('warning', 'Tu sesión expiró. Recarga la página e inicia sesión de nuevo.');
+                } else {
+                    mostrarAlerta('danger', 'No se pudo iniciar la generación del PDF.');
+                }
+            });
+    });
+}());
+</script>
+@endpush
 @endsection
