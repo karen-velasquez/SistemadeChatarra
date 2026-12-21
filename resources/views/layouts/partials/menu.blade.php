@@ -285,6 +285,57 @@
       </li>
       @endcan
 
+      {{-- CONTABILIDAD --}}
+      @php $enContabilidad = request()->routeIs('contabilidad.*'); @endphp
+      @canany(['contabilidad.index', 'contabilidad.clasificar', 'contabilidad.patrimonio'])
+      <li class="nav-item">
+        <a class="nav-link {{ $enContabilidad ? '' : 'collapsed' }}"
+           data-sidebar-target="menu-contabilidad" href="#">
+          <i class="bi bi-journal-text"></i>
+          <span>Contabilidad</span>
+          <i class="bi bi-chevron-down ms-auto"></i>
+        </a>
+        <ul id="menu-contabilidad" class="nav-content sidebar-submenu {{ $enContabilidad ? 'submenu-open' : '' }}">
+          @can('contabilidad.index')
+          <li>
+            <a href="{{ route('contabilidad.estado_resultados') }}"
+               class="{{ request()->routeIs('contabilidad.estado_resultados') ? 'active' : '' }}">
+              <i class="bi bi-graph-up"></i><span>Estado de Resultados</span>
+            </a>
+          </li>
+          <li>
+            <a href="{{ route('contabilidad.balance') }}"
+               class="{{ request()->routeIs('contabilidad.balance') ? 'active' : '' }}">
+              <i class="bi bi-bank"></i><span>Balance General</span>
+            </a>
+          </li>
+          <li>
+            <a href="{{ route('contabilidad.plan_cuentas') }}"
+               class="{{ request()->routeIs('contabilidad.plan_cuentas') ? 'active' : '' }}">
+              <i class="bi bi-list-ol"></i><span>Plan de Cuentas</span>
+            </a>
+          </li>
+          @endcan
+          @can('contabilidad.patrimonio')
+          <li>
+            <a href="{{ route('contabilidad.patrimonio.index') }}"
+               class="{{ request()->routeIs('contabilidad.patrimonio.*') ? 'active' : '' }}">
+              <i class="bi bi-safe"></i><span>Patrimonio</span>
+            </a>
+          </li>
+          @endcan
+          @can('contabilidad.clasificar')
+          <li>
+            <a href="{{ route('contabilidad.clasificacion') }}"
+               class="{{ request()->routeIs('contabilidad.clasificacion') ? 'active' : '' }}">
+              <i class="bi bi-tags"></i><span>Clasificación de categorías</span>
+            </a>
+          </li>
+          @endcan
+        </ul>
+      </li>
+      @endcanany
+
        {{-- REPORTES --}}
       @php $enReportes = request()->routeIs(['newReports.index','reportes.index','reportes.capital_utilidad','reglas_comision.index','reglas_comision2.index','reglas_it.index','reglas_costo_adicional.index']); @endphp
       @if(auth()->user()->can('reportes.index') || auth()->user()->can('reglas_comision.index') || auth()->user()->can('reglas_comision2.index') || auth()->user()->can('reglas_it.index') || auth()->user()->can('reglas_costo_adicional.index'))

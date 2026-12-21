@@ -163,6 +163,20 @@ use Illuminate\Support\Facades\Route;
     Route::get('impresion-masiva/recientes', [App\Http\Controllers\ImpresionMasivaController::class, 'recientes'])->name('impresion_masiva.recientes')->middleware('permission:impresion_masiva.index');
     Route::get('impresion-masiva/descargar/{uuid}', [App\Http\Controllers\ImpresionMasivaController::class, 'descargar'])->name('impresion_masiva.descargar')->middleware('permission:impresion_masiva.index');
 
+    // Contabilidad
+    Route::get('contabilidad/estado-resultados', [App\Http\Controllers\ContabilidadController::class, 'estadoResultados'])->name('contabilidad.estado_resultados')->middleware('permission:contabilidad.index');
+    Route::get('contabilidad/estado-resultados/mensual', [App\Http\Controllers\ContabilidadController::class, 'mensual'])->name('contabilidad.mensual')->middleware('permission:contabilidad.index');
+    Route::get('contabilidad/estado-resultados/mensual/excel', [App\Http\Controllers\ContabilidadController::class, 'exportarMensual'])->name('contabilidad.mensual.excel')->middleware('permission:contabilidad.index');
+    Route::get('contabilidad/estado-resultados/detalle', [App\Http\Controllers\ContabilidadController::class, 'detalle'])->name('contabilidad.detalle')->middleware('permission:contabilidad.index');
+    Route::get('contabilidad/balance', [App\Http\Controllers\BalanceController::class, 'index'])->name('contabilidad.balance')->middleware('permission:contabilidad.index');
+    Route::get('contabilidad/plan-cuentas', [App\Http\Controllers\PlanCuentasController::class, 'index'])->name('contabilidad.plan_cuentas')->middleware('permission:contabilidad.index');
+    Route::get('contabilidad/patrimonio', [App\Http\Controllers\PatrimonioController::class, 'index'])->name('contabilidad.patrimonio.index')->middleware('permission:contabilidad.patrimonio');
+    Route::post('contabilidad/patrimonio', [App\Http\Controllers\PatrimonioController::class, 'store'])->name('contabilidad.patrimonio.store')->middleware('permission:contabilidad.patrimonio');
+    Route::put('contabilidad/patrimonio/{uuid}', [App\Http\Controllers\PatrimonioController::class, 'update'])->name('contabilidad.patrimonio.update')->middleware('permission:contabilidad.patrimonio');
+    Route::delete('contabilidad/patrimonio/{uuid}', [App\Http\Controllers\PatrimonioController::class, 'destroy'])->name('contabilidad.patrimonio.destroy')->middleware('permission:contabilidad.patrimonio');
+    Route::get('contabilidad/clasificacion', [App\Http\Controllers\ContabilidadController::class, 'clasificacion'])->name('contabilidad.clasificacion')->middleware('permission:contabilidad.clasificar');
+    Route::post('contabilidad/clasificacion', [App\Http\Controllers\ContabilidadController::class, 'guardarClasificacion'])->name('contabilidad.clasificacion.guardar')->middleware('permission:contabilidad.clasificar');
+
     // Empleados
     Route::get('empleados',[App\Http\Controllers\EmpleadoController::class,'index'])->name('empleados.index')->middleware('permission:empleados.index');
     Route::get('empleados/nuevo-token',[App\Http\Controllers\EmpleadoController::class,'nuevoToken'])->name('empleados.nuevo-token');

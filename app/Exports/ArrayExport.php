@@ -68,17 +68,19 @@ class ArrayExport implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                 $fila++;
 
                 $primeraFilaDatos = $fila;
-                $filasDetalle = [];
+                $filasPorTipo = ['detalle' => [], 'seccion' => [], 'total' => []];
                 foreach ($this->filas as $idx => $registro) {
                     foreach ($registro as $i => $valor) {
                         $col_letra = Coordinate::stringFromColumnIndex($i + 1);
                         $sheet->setCellValue("{$col_letra}{$fila}", $valor);
                     }
-                    if (($this->tiposFila[$idx] ?? 'dato') === 'detalle') {
-                        $filasDetalle[] = $fila;
+                    $tipoFila = $this->tiposFila[$idx] ?? 'dato';
+                    if (isset($filasPorTipo[$tipoFila])) {
+                        $filasPorTipo[$tipoFila][] = $fila;
                     }
                     $fila++;
                 }
+                $filasDetalle = $filasPorTipo['detalle'];
                 $ultimaFilaDatos = $fila - 1;
 
                 if ($ultimaFilaDatos >= $primeraFilaDatos) {
@@ -97,6 +99,15 @@ class ArrayExport implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                         $sheet->getStyle("A{$r}:{$ultimaColumna}{$r}")->getFont()->setItalic(true)->setSize(10);
                         $sheet->getStyle("A{$r}:{$ultimaColumna}{$r}")->getFill()->setFillType(Fill::FILL_NONE);
                         $sheet->getRowDimension($r)->setRowHeight(16);
+                    }
+                    // Títulos de sección (ej. INGRESOS) y filas de total/subtotal de un estado financiero.
+                    foreach ($filasPorTipo['seccion'] as $r) {
+                        $sheet->getStyle("A{$r}:{$ultimaColumna}{$r}")->getFont()->setBold(true);
+                        $sheet->getStyle("A{$r}:{$ultimaColumna}{$r}")->getFill()
+                            ->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($grisTotales);
+                    }
+                    foreach ($filasPorTipo['total'] as $r) {
+                        $sheet->getStyle("A{$r}:{$ultimaColumna}{$r}")->getFont()->setBold(true);
                     }
 
                     foreach ($this->columnas as $i => $col) {
@@ -143,7 +154,9 @@ class ArrayExport implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                 $sheet->getStyle("A{$fila}")->getFont()->setItalic(true)->setSize(9)->getColor()->setRGB('808080');
                 foreach ($this->columnas as $i => $col) {
                     $col_letra = Coordinate::stringFromColumnIndex($i + 1);
-                    $sheet->getColumnDimension($col_letra)->setWidth(max(14, mb_strlen($col) + 4));
+                    // Ancho según el título y el texto más largo de la columna (tope 50 caracteres).
+                    $masLargo = max(array_map(fn ($r) => is_string($r[$i] ?? null) ? mb_strlen($r[$i]) : 0, $this->filas ?: [[]]));
+                    $sheet->getColumnDimension($col_letra)->setWidth(min(50, max(14, mb_strlen($col) + 4, $masLargo + 2)));
                 }
             },
         ];

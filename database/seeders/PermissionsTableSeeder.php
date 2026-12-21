@@ -59,6 +59,9 @@ class PermissionsTableSeeder extends Seeder
             ['name' => 'seguimiento.index', 'descripcion' => 'Ver seguimiento de cargas', 'grupo' => 'SEGUIMIENTO'],
             // Impresión masiva
             ['name' => 'impresion_masiva.index', 'descripcion' => 'Ver e imprimir documentos de forma masiva', 'grupo' => 'IMPRESION_MASIVA'],
+            ['name' => 'contabilidad.index',     'descripcion' => 'Ver Estado de Resultados',                          'grupo' => 'CONTABILIDAD'],
+            ['name' => 'contabilidad.clasificar', 'descripcion' => 'Clasificar categorías de gasto para Contabilidad', 'grupo' => 'CONTABILIDAD'],
+            ['name' => 'contabilidad.patrimonio', 'descripcion' => 'Registrar el patrimonio de las empresas',          'grupo' => 'CONTABILIDAD'],
             // Empleados
             ['name' => 'empleados.index',   'descripcion' => 'Ver todos los Empleados', 'grupo' => 'EMPLEADOS'],
             ['name' => 'empleados.create',  'descripcion' => 'Agregar Empleados',       'grupo' => 'EMPLEADOS'],

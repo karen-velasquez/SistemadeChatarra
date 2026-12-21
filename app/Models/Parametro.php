@@ -19,6 +19,7 @@ class Parametro extends Model implements Auditable
         'tipo',
         'descripcion',
         'valor',
+        'clasificacion_contable',
         'created_by',
         'updated_by',
         'deleted_by',
