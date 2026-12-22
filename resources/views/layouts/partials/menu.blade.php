@@ -1,467 +1,200 @@
-<aside id="sidebar" class="sidebar">
-    <ul class="sidebar-nav" id="sidebar-nav">
+@php
+    $modulosMenu = \App\Support\MenuLateral::modulos();
+    $claveMenu   = 'menu-lateral:' . auth()->id();
+@endphp
 
-      {{-- Dashboard --}}
-      <li class="nav-item">
-        <a class="nav-link {{ isActiveRoute('home') }}" href="{{ route('home') }}">
-          <i class="bi bi-house"></i>
-          <span>Dashboard</span>
-        </a>
-      </li>
+{{-- Antes de dibujar el menú: si el usuario lo dejó contraído, se aplica ya (sin parpadeo). --}}
+<script>
+    try {
+        if (JSON.parse(localStorage.getItem(@json($claveMenu)) || 'null')?.contraido) {
+            document.body.classList.add('ml-contraido');
+        }
+    } catch (e) { /* sin almacenamiento: el menú funciona igual, solo no recuerda */ }
+</script>
 
-      {{-- CONTRATOS --}}
-      @php $enContratos = request()->routeIs(['contratos.index','contratos.camiones','contratos.liquidacion','lotes_entrega.index']); @endphp
-      @if(auth()->user()->can('contratos.index') || auth()->user()->can('contratos.liquidacion'))
-      <li class="nav-item">
-        <a class="nav-link {{ $enContratos ? '' : 'collapsed' }}"
-           data-sidebar-target="menu-contratos" href="#">
-          <i class="bi bi-file-earmark-text"></i>
-          <span>Contratos</span>
-          <i class="bi bi-chevron-down ms-auto"></i>
-        </a>
-        <ul id="menu-contratos"
-            class="nav-content sidebar-submenu {{ $enContratos ? 'submenu-open' : '' }}">
-          @can('contratos.index')
-          <li>
-            <a href="{{ route('contratos.index') }}"
-               class="{{ isActiveRoute(['contratos.index','contratos.camiones']) ? 'active' : '' }}">
-              <i class="bi bi-file-earmark-text"></i><span>Ver Contratos</span>
-            </a>
-          </li>
-          @endcan
-          @can('contratos.liquidacion')
-          <li>
-            <a href="{{ route('contratos.liquidacion') }}"
-               class="{{ isActiveRoute(['contratos.liquidacion']) ? 'active' : '' }}">
-              <i class="bi bi-calculator"></i><span>Liquidación de Envíos</span>
-            </a>
-          </li>
-          @endcan
-          @can('contratos.index')
-          <li>
-            <a href="{{ route('lotes_entrega.index') }}"
-               class="{{ isActiveRoute(['lotes_entrega.index']) ? 'active' : '' }}">
-              <i class="bi bi-collection"></i><span>Lotes de Entrega</span>
-            </a>
-          </li>
-          @endcan
-        </ul>
-      </li>
-      @endif
+<aside id="sidebar" class="sidebar ml-sidebar">
+    <div class="ml-buscar-caja">
+        <button type="button" class="ml-buscar" id="mlBuscarBoton" title="Buscar pantalla (Ctrl+K)">
+            <i class="bi bi-search"></i>
+            <span class="ml-texto ml-crece">Buscar pantalla</span>
+            <kbd class="ml-texto">Ctrl K</kbd>
+        </button>
+    </div>
 
-      {{-- PROVEEDORES --}}
-      @php $enProveedores = request()->routeIs(['proveedores.index','proveedores.create','proveedores.edit','proveedores.ficha','proveedores.consulta','pagos.proveedores.index','pagos.proveedores.pago_masivo']); @endphp
-      @if(auth()->user()->can('proveedores.index') || auth()->user()->can('pagos_proveedores.index'))
-      <li class="nav-item">
-        <a class="nav-link {{ $enProveedores ? '' : 'collapsed' }}"
-           data-sidebar-target="menu-proveedores" href="#">
-          <i class="bi bi-box-seam"></i>
-          <span>Proveedores</span>
-          <i class="bi bi-chevron-down ms-auto"></i>
-        </a>
-        <ul id="menu-proveedores"
-            class="nav-content sidebar-submenu {{ $enProveedores ? 'submenu-open' : '' }}">
-          @can('proveedores.index')
-          <li>
-            <a href="{{ route('proveedores.index') }}"
-               class="{{ isActiveRoute(['proveedores.index','proveedores.create','proveedores.edit','proveedores.ficha','proveedores.consulta']) ? 'active' : '' }}">
-              <i class="bi bi-person-lines-fill"></i><span>Lista de Proveedores</span>
-            </a>
-          </li>
-          @endcan
-          @can('pagos_proveedores.index')
-          <li>
-            <a href="{{ route('pagos.proveedores.index') }}"
-               class="{{ isActiveRoute(['pagos.proveedores.index']) ? 'active' : '' }}">
-              <i class="bi bi-cash-stack"></i><span>Pagos a proveedores</span>
-            </a>
-          </li>
-          @endcan
-          @can('pagos_proveedores.create')
-          <li>
-            <a href="{{ route('pagos.proveedores.pago_masivo') }}"
-               class="{{ isActiveRoute(['pagos.proveedores.pago_masivo']) ? 'active' : '' }}">
-              <i class="bi bi-cash-stack"></i><span>Pago Masivo</span>
-            </a>
-          </li>
-          @endcan
-        </ul>
-      </li>
-      @endif
+    <nav class="ml-nav" id="mlNav">
+        @foreach($modulosMenu as $i => $mod)
+            @if(empty($mod['children']))
+                <a href="{{ $mod['url'] }}" class="ml-modulo {{ $mod['activo'] ? 'ml-activo' : '' }}" title="{{ $mod['nombre'] }}" style="--ml-color: {{ $mod['color'] }}">
+                    <i class="bi {{ $mod['icono'] }}"></i>
+                    <span class="ml-texto">{{ $mod['nombre'] }}</span>
+                </a>
+            @else
+                <div class="ml-grupo" style="--ml-color: {{ $mod['color'] }}">
+                    <button type="button" class="ml-modulo {{ $mod['activo'] ? 'ml-en-ruta' : '' }}"
+                            data-ml-grupo="m{{ $i }}" aria-expanded="{{ $mod['activo'] ? 'true' : 'false' }}">
+                        <i class="bi {{ $mod['icono'] }}"></i>
+                        <span class="ml-texto ml-crece">{{ $mod['nombre'] }}</span>
+                        <i class="bi bi-chevron-right ml-flecha ml-texto"></i>
+                    </button>
+                    <div class="ml-hijos" id="m{{ $i }}" @unless($mod['activo']) hidden @endunless>
+                        @include('layouts.partials.menu_items', ['items' => $mod['children'], 'clave' => "m{$i}"])
+                    </div>
+                    {{-- Lo que muestra el panel flotante al pasar el mouse con el menú contraído --}}
+                    <template>
+                        <p class="ml-flotante-nombre">{{ $mod['nombre'] }}</p>
+                        @include('layouts.partials.menu_items', ['items' => $mod['children'], 'flotante' => true])
+                    </template>
+                </div>
+            @endif
+        @endforeach
+    </nav>
 
-      {{-- TRANSPORTE --}}
-      @php $enTransporte = request()->routeIs(['camiones.index','unidades.*','seguimiento.index','pagos.camiones.index','pagos.camiones.pago_masivo']); @endphp
-      @if(auth()->user()->can('camiones.index') || auth()->user()->can('unidades.index') || auth()->user()->can('seguimiento.index') || auth()->user()->can('pagos_camiones.index'))
-      <li class="nav-item">
-        <a class="nav-link {{ $enTransporte ? '' : 'collapsed' }}"
-           data-sidebar-target="menu-transporte" href="#">
-          <i class="bi bi-truck"></i>
-          <span>Transporte</span>
-          <i class="bi bi-chevron-down ms-auto"></i>
-        </a>
-        <ul id="menu-transporte"
-            class="nav-content sidebar-submenu {{ $enTransporte ? 'submenu-open' : '' }}">
-          @can('camiones.index')
-          <li>
-            <a href="{{ route('camiones.index') }}"
-               class="{{ isActiveRoute(['camiones.index']) ? 'active' : '' }}">
-              <i class="bi bi-truck-front"></i><span>Camiones</span>
-            </a>
-          </li>
-          @endcan
-          @can('unidades.index')
-          <li>
-            <a href="{{ route('unidades.index') }}"
-               class="{{ isActiveRoute(['unidades.index','unidades.show']) ? 'active' : '' }}">
-              <i class="bi bi-truck-flatbed"></i><span>Unidades Propias</span>
-            </a>
-          </li>
-          @endcan
-          @can('seguimiento.index')
-          <li>
-            <a href="{{ route('seguimiento.index') }}"
-               class="{{ isActiveRoute(['seguimiento.index']) ? 'active' : '' }}">
-              <i class="bi bi-geo-alt"></i><span>Seguimiento de Cargas</span>
-            </a>
-          </li>
-          @endcan
-          @can('pagos_camiones.index')
-          <li>
-            <a href="{{ route('pagos.camiones.index') }}"
-               class="{{ isActiveRoute(['pagos.camiones.index']) ? 'active' : '' }}">
-              <i class="bi bi-cash-coin"></i><span>Historial Pagos</span>
-            </a>
-          </li>
-          @endcan
-          @can('pagos_camiones.create')
-          <li>
-            <a href="{{ route('pagos.camiones.pago_masivo') }}"
-               class="{{ isActiveRoute(['pagos.camiones.pago_masivo']) ? 'active' : '' }}">
-              <i class="bi bi-cash-stack"></i><span>Pago Masivo de Fletes</span>
-            </a>
-          </li>
-          @endcan
-        </ul>
-      </li>
-      @endif
+    <button type="button" class="ml-contraer" id="mlContraer" title="Contraer / expandir el menú">
+        <i class="bi bi-chevron-double-left"></i>
+    </button>
+</aside>
 
-      {{-- CLIENTES --}}
-      @php $enClientes = request()->routeIs(['clientes.index','clientes.create','clientes.edit','clientes.ficha','clientes.consulta','pagos.clientes.index']); @endphp
-      @if(auth()->user()->can('clientes.index') || auth()->user()->can('pagos_clientes.index'))
-      <li class="nav-item">
-        <a class="nav-link {{ $enClientes ? '' : 'collapsed' }}"
-           data-sidebar-target="menu-clientes" href="#">
-          <i class="bi bi-people"></i>
-          <span>Clientes</span>
-          <i class="bi bi-chevron-down ms-auto"></i>
-        </a>
-        <ul id="menu-clientes"
-            class="nav-content sidebar-submenu {{ $enClientes ? 'submenu-open' : '' }}">
-          @can('clientes.index')
-          <li>
-            <a href="{{ route('clientes.index') }}"
-               class="{{ isActiveRoute(['clientes.index','clientes.create','clientes.edit','clientes.ficha','clientes.consulta']) ? 'active' : '' }}">
-              <i class="bi bi-person-lines-fill"></i><span>Lista de Clientes</span>
-            </a>
-          </li>
-          @endcan
-          @can('pagos_clientes.index')
-          <li>
-            <a href="{{ route('pagos.clientes.index') }}"
-               class="{{ isActiveRoute(['pagos.clientes.index']) ? 'active' : '' }}">
-              <i class="bi bi-receipt"></i><span>Cobros a Clientes</span>
-            </a>
-          </li>
-          @endcan
-        </ul>
-      </li>
-      @endif
+<div class="ml-flotante" id="mlFlotante" hidden></div>
 
-      {{-- TESORERÍA --}}
-      @if(auth()->user()->canAny(['tesoreria.index','prestamos_internos.index','lotes_pago.index','adquisiciones.index']))
-      @php $enTesoreria = request()->routeIs(['tesoreria.*','prestamos_internos.*','lotes_pago.*','adquisiciones.*']); @endphp
-      <li class="nav-item">
-        <a class="nav-link {{ $enTesoreria ? '' : 'collapsed' }}"
-           data-sidebar-target="menu-tesoreria" href="#">
-          <i class="bi bi-wallet2"></i>
-          <span>Tesorería</span>
-          <i class="bi bi-chevron-down ms-auto"></i>
-        </a>
-        <ul id="menu-tesoreria"
-            class="nav-content sidebar-submenu {{ $enTesoreria ? 'submenu-open' : '' }}">
-          @can('tesoreria.index')
-          <li>
-            <a href="{{ route('tesoreria.index') }}"
-               class="{{ isActiveRoute(['tesoreria.index','tesoreria.cuenta']) ? 'active' : '' }}">
-              <i class="bi bi-cash-stack"></i><span>Movimientos</span>
-            </a>
-          </li>
-          @endcan
-          @can('prestamos_internos.index')
-          <li>
-            <a href="{{ route('prestamos_internos.index') }}"
-               class="{{ isActiveRoute(['prestamos_internos.index']) ? 'active' : '' }}">
-              <i class="bi bi-arrow-left-right"></i><span>Préstamos Internos</span>
-            </a>
-          </li>
-          @endcan
-          @can('lotes_pago.index')
-          <li>
-            <a href="{{ route('lotes_pago.index') }}"
-               class="{{ isActiveRoute(['lotes_pago.index']) ? 'active' : '' }}">
-              <i class="bi bi-collection"></i><span>Lotes de Pago</span>
-            </a>
-          </li>
-          @endcan
-          @can('adquisiciones.index')
-          <li>
-            <a href="{{ route('adquisiciones.index') }}"
-               class="{{ isActiveRoute(['adquisiciones.index','adquisiciones.show']) ? 'active' : '' }}">
-              <i class="bi bi-credit-card"></i><span>Créditos y Adquisiciones</span>
-            </a>
-          </li>
-          @endcan
-        </ul>
-      </li>
-      @endif
+{{-- Buscador de pantallas (Ctrl+K) --}}
+<div class="modal fade" id="mlBuscador" tabindex="-1" aria-label="Buscar pantalla">
+    <div class="modal-dialog ml-buscador-dialogo">
+        <div class="modal-content">
+            <div class="p-3 border-bottom">
+                <div class="position-relative">
+                    <i class="bi bi-search position-absolute top-50 translate-middle-y text-muted" style="left: .85rem"></i>
+                    <input type="text" id="mlBuscarTexto" class="form-control ps-5" placeholder="Escriba el nombre de la pantalla" autocomplete="off">
+                </div>
+            </div>
+            <ul class="ml-resultados" id="mlResultados" role="listbox"></ul>
+            <div class="border-top px-3 py-2 small text-muted d-flex gap-3">
+                <span>↑↓ Elegir</span><span>Enter Abrir</span><span>Esc Cerrar</span>
+            </div>
+        </div>
+    </div>
+</div>
 
-      {{-- EMPRESAS Y BANCOS --}}
-      @if(auth()->user()->canAny(['empresas.index','bancos.index']))
-      @php $enEmpresasBancos = request()->routeIs(['empresas.*','bancos.*']); @endphp
-      <li class="nav-item">
-        <a class="nav-link {{ $enEmpresasBancos ? '' : 'collapsed' }}"
-           data-sidebar-target="menu-empresas-bancos" href="#">
-          <i class="bi bi-building"></i>
-          <span>Empresas y Bancos</span>
-          <i class="bi bi-chevron-down ms-auto"></i>
-        </a>
-        <ul id="menu-empresas-bancos"
-            class="nav-content sidebar-submenu {{ $enEmpresasBancos ? 'submenu-open' : '' }}">
-          @can('empresas.index')
-          <li>
-            <a href="{{ route('empresas.index') }}"
-               class="{{ isActiveRoute(['empresas.index','empresas.cuentas']) ? 'active' : '' }}">
-              <i class="bi bi-building"></i><span>Empresas y Cuentas</span>
-            </a>
-          </li>
-          @endcan
-          @can('bancos.index')
-          <li>
-            <a href="{{ route('bancos.index') }}"
-               class="{{ isActiveRoute(['bancos.index']) ? 'active' : '' }}">
-              <i class="bi bi-bank"></i><span>Bancos y Cuentas</span>
-            </a>
-          </li>
-          @endcan
-        </ul>
-      </li>
-      @endif
+@push('scripts')
+<script>
+(function () {
+    const body      = document.body;
+    const nav       = document.getElementById('mlNav');
+    const flotante  = document.getElementById('mlFlotante');
+    const CLAVE     = @json($claveMenu);
+    const PANTALLAS = @json(\App\Support\MenuLateral::pantallas($modulosMenu));
 
-      {{-- Empleados --}}
-      @can('empleados.index')
-      <li class="nav-item">
-        <a class="nav-link {{ isActiveRoute(['empleados.index']) }}" href="{{ route('empleados.index') }}">
-          <i class="bi bi-person-badge"></i>
-          <span>Empleados</span>
-        </a>
-      </li>
-      @endcan
+    // En celular el menú se abre y cierra entero (comportamiento de la plantilla): no se contrae a íconos.
+    const contraido = () => body.classList.contains('ml-contraido') && window.innerWidth >= 992;
 
-      @can('gastos_extras.index')
-      <li class="nav-item">
-        <a class="nav-link {{ isActiveRoute(['gastos_extras.index']) }}" href="{{ route('gastos_extras.index') }}">
-          <i class="bi bi-cash-stack"></i>
-          <span>Gastos Extra</span>
-        </a>
-      </li>
-      @endcan
+    // ---- Grupos y subgrupos que se abren y cierran ----
+    document.querySelectorAll('#sidebar [data-ml-grupo]').forEach(function (boton) {
+        boton.addEventListener('click', function () {
+            if (boton.classList.contains('ml-modulo') && contraido()) return; // contraído: lo maneja el panel flotante
+            const panel = document.getElementById(boton.dataset.mlGrupo);
+            panel.hidden = !panel.hidden;
+            boton.setAttribute('aria-expanded', String(!panel.hidden));
+        });
+    });
 
-      @can('impresion_masiva.index')
-      <li class="nav-item">
-        <a class="nav-link {{ isActiveRoute(['impresion_masiva.index']) }}" href="{{ route('impresion_masiva.index') }}">
-          <i class="bi bi-printer"></i>
-          <span>Impresión Masiva</span>
-        </a>
-      </li>
-      @endcan
+    // ---- Contraer / expandir (se recuerda por usuario en este navegador) ----
+    document.getElementById('mlContraer').addEventListener('click', function () {
+        body.classList.toggle('ml-contraido');
+        cerrarFlotante();
+        try { localStorage.setItem(CLAVE, JSON.stringify({ contraido: body.classList.contains('ml-contraido') })); } catch (e) {}
+    });
 
-      {{-- CONTABILIDAD --}}
-      @php $enContabilidad = request()->routeIs('contabilidad.*'); @endphp
-      @canany(['contabilidad.index', 'contabilidad.clasificar', 'contabilidad.patrimonio'])
-      <li class="nav-item">
-        <a class="nav-link {{ $enContabilidad ? '' : 'collapsed' }}"
-           data-sidebar-target="menu-contabilidad" href="#">
-          <i class="bi bi-journal-text"></i>
-          <span>Contabilidad</span>
-          <i class="bi bi-chevron-down ms-auto"></i>
-        </a>
-        <ul id="menu-contabilidad" class="nav-content sidebar-submenu {{ $enContabilidad ? 'submenu-open' : '' }}">
-          @can('contabilidad.index')
-          <li>
-            <a href="{{ route('contabilidad.estado_resultados') }}"
-               class="{{ request()->routeIs('contabilidad.estado_resultados') ? 'active' : '' }}">
-              <i class="bi bi-graph-up"></i><span>Estado de Resultados</span>
-            </a>
-          </li>
-          <li>
-            <a href="{{ route('contabilidad.balance') }}"
-               class="{{ request()->routeIs('contabilidad.balance') ? 'active' : '' }}">
-              <i class="bi bi-bank"></i><span>Balance General</span>
-            </a>
-          </li>
-          <li>
-            <a href="{{ route('contabilidad.plan_cuentas') }}"
-               class="{{ request()->routeIs('contabilidad.plan_cuentas') ? 'active' : '' }}">
-              <i class="bi bi-list-ol"></i><span>Plan de Cuentas</span>
-            </a>
-          </li>
-          @endcan
-          @can('contabilidad.patrimonio')
-          <li>
-            <a href="{{ route('contabilidad.patrimonio.index') }}"
-               class="{{ request()->routeIs('contabilidad.patrimonio.*') ? 'active' : '' }}">
-              <i class="bi bi-safe"></i><span>Patrimonio</span>
-            </a>
-          </li>
-          @endcan
-          @can('contabilidad.clasificar')
-          <li>
-            <a href="{{ route('contabilidad.clasificacion') }}"
-               class="{{ request()->routeIs('contabilidad.clasificacion') ? 'active' : '' }}">
-              <i class="bi bi-tags"></i><span>Clasificación de categorías</span>
-            </a>
-          </li>
-          @endcan
-        </ul>
-      </li>
-      @endcanany
+    // ---- Panel flotante: con el menú contraído, las pantallas del módulo salen al costado ----
+    let cierre;
+    function abrirFlotante(grupo) {
+        if (!contraido()) return;
+        clearTimeout(cierre);
+        const boton = grupo.querySelector('.ml-modulo');
+        const top = boton.getBoundingClientRect().top;
+        flotante.innerHTML = grupo.querySelector('template').innerHTML;
+        flotante.style.setProperty('--ml-color', grupo.style.getPropertyValue('--ml-color'));
+        flotante.style.top = top + 'px';
+        flotante.style.maxHeight = 'calc(100vh - ' + top + 'px - 1rem)';
+        flotante.hidden = false;
+    }
+    function programarCierre() { clearTimeout(cierre); cierre = setTimeout(cerrarFlotante, 180); }
+    function cerrarFlotante() { flotante.hidden = true; }
 
-       {{-- REPORTES --}}
-      @php $enReportes = request()->routeIs(['newReports.index','reportes.index','reportes.capital_utilidad','reglas_comision.index','reglas_comision2.index','reglas_it.index','reglas_costo_adicional.index']); @endphp
-      @if(auth()->user()->can('reportes.index') || auth()->user()->can('reglas_comision.index') || auth()->user()->can('reglas_comision2.index') || auth()->user()->can('reglas_it.index') || auth()->user()->can('reglas_costo_adicional.index'))
-      <li class="nav-item">
-        <a class="nav-link {{ $enReportes ? '' : 'collapsed' }}"
-           data-sidebar-target="menu-reportes" href="#">
-          <i class="bi bi-people"></i>
-          <span>Reportes</span>
-          <i class="bi bi-chevron-down ms-auto"></i>
-        </a>
-        <ul id="menu-reportes" class="nav-content sidebar-submenu {{ $enReportes ? 'submenu-open' : '' }}">
-          
-          @can('reportes.index')
-          <li>
-            <a href="{{ route('newReports.index') }}"
-               class="{{ isActiveRoute(['newReports.index']) ? 'active' : '' }}">
-              <i class="bi bi-person-lines-fill"></i><span>Reportes</span>
-            </a>
-          </li>
-          @endcan
-          <!--  
-          @can('reportes.index')
-          <li>
-            <a href="{{ route('reportes.index') }}"
-               class="{{ isActiveRoute(['reportes.index']) ? 'active' : '' }}">
-              <i class="bi bi-person-lines-fill"></i><span>Reportes Generales</span>
-            </a>
-          </li>
-          @endcan
-          @can('reportes_capital.index')
-          <li>
-            <a href="{{ route('reportes.capital_utilidad') }}"
-               class="{{ isActiveRoute(['reportes.capital_utilidad']) ? 'active' : '' }}">
-              <i class="bi bi-receipt"></i><span>Reportes de Capital y Utilidad</span>
-            </a>
-          </li>
-          @endcan -->
+    document.querySelectorAll('#sidebar .ml-grupo').forEach(function (grupo) {
+        const boton = grupo.querySelector('.ml-modulo');
+        ['mouseenter', 'focus', 'click'].forEach(ev => boton.addEventListener(ev, () => abrirFlotante(grupo)));
+        boton.addEventListener('mouseleave', programarCierre);
+    });
+    flotante.addEventListener('mouseenter', () => clearTimeout(cierre));
+    flotante.addEventListener('mouseleave', programarCierre);
 
-          @can('reglas_comision.index')
-          <li>
-            <a href="{{ route('reglas_comision.index') }}"
-               class="{{ isActiveRoute(['reglas_comision.index']) ? 'active' : '' }}">
-              <i class="bi bi-percent"></i><span>Reglas de Comisión 1</span>
-            </a>
-          </li>
-          @endcan
+    // ---- Al cargar, la pantalla actual queda a la vista dentro del menú ----
+    const actual = nav.querySelector('.ml-activo');
+    if (actual) nav.scrollTop = actual.offsetTop - nav.clientHeight / 2;
 
-          @can('reglas_comision2.index')
-          <li>
-            <a href="{{ route('reglas_comision2.index') }}"
-               class="{{ isActiveRoute(['reglas_comision2.index']) ? 'active' : '' }}">
-              <i class="bi bi-percent"></i><span>Reglas de Comisión 2</span>
-            </a>
-          </li>
-          @endcan
+    // ---- Buscador de pantallas: sin tildes ni mayúsculas, varias palabras en cualquier orden ----
+    const modal      = document.getElementById('mlBuscador');
+    const texto      = document.getElementById('mlBuscarTexto');
+    const lista      = document.getElementById('mlResultados');
+    let resultados   = [];
+    let indice       = 0;
 
-          @can('reglas_it.index')
-          <li>
-            <a href="{{ route('reglas_it.index') }}"
-               class="{{ isActiveRoute(['reglas_it.index']) ? 'active' : '' }}">
-              <i class="bi bi-percent"></i><span>Reglas de IT</span>
-            </a>
-          </li>
-          @endcan
+    const normalizar = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const escapar    = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-          @can('reglas_costo_adicional.index')
-          <li>
-            <a href="{{ route('reglas_costo_adicional.index') }}"
-               class="{{ isActiveRoute(['reglas_costo_adicional.index']) ? 'active' : '' }}">
-              <i class="bi bi-cash-coin"></i><span>Reglas de Costo Adicional</span>
-            </a>
-          </li>
-          @endcan
-        </ul>
-      </li>
-      @endif
+    function buscar() {
+        const palabras = normalizar(texto.value).split(/\s+/).filter(Boolean);
+        resultados = PANTALLAS.filter(p => {
+            const t = normalizar(p.nombre + ' ' + p.ruta.join(' '));
+            return palabras.every(w => t.includes(w));
+        });
+        indice = 0;
+        pintar();
+    }
 
-      {{-- Parámetros --}}
-      @can('parametros.index')
-      <li class="nav-item">
-        <a class="nav-link {{ isActiveRoute(['parametros.index']) }}" href="{{ route('parametros.index') }}">
-          <i class="bi bi-sliders"></i>
-          <span>Parámetros</span>
-        </a>
-      </li>
-      @endcan
+    function pintar() {
+        if (!resultados.length) {
+            lista.innerHTML = '<li class="ml-sin-resultados"><i class="bi bi-inbox fs-3 d-block mb-1"></i>No se encontraron pantallas.</li>';
+            return;
+        }
+        lista.innerHTML = resultados.map((p, i) =>
+            '<li role="option" data-i="' + i + '" class="ml-resultado' + (i === indice ? ' ml-elegido' : '') + '">' +
+                '<div class="fw-medium">' + escapar(p.nombre) + '</div>' +
+                (p.ruta.length ? '<div class="small ml-resultado-ruta">' + escapar(p.ruta.join(' › ')) + '</div>' : '') +
+            '</li>'
+        ).join('');
+        lista.querySelector('.ml-elegido')?.scrollIntoView({ block: 'nearest' });
+    }
 
-      {{-- ADMINISTRACIÓN --}}
-      @if(auth()->user()->can('permisos.index') || auth()->user()->can('roles.index') || auth()->user()->can('users.index'))
-      @php $enAdmin = request()->routeIs(['permisos.*','roles.*','users.*']); @endphp
-      <li class="nav-item">
-        <a class="nav-link {{ $enAdmin ? '' : 'collapsed' }}"
-           data-sidebar-target="menu-admin" href="#">
-          <i class="bi bi-gear"></i>
-          <span>Administración</span>
-          <i class="bi bi-chevron-down ms-auto"></i>
-        </a>
-        <ul id="menu-admin"
-            class="nav-content sidebar-submenu {{ $enAdmin ? 'submenu-open' : '' }}">
-          @can('permisos.index')
-          <li>
-            <a href="{{ route('permisos.index') }}"
-               class="{{ isActiveRoute('permisos.*') ? 'active' : '' }}">
-              <i class="bi bi-shield-lock"></i><span>Permisos</span>
-            </a>
-          </li>
-          @endcan
-          @can('roles.index')
-          <li>
-            <a href="{{ route('roles.index') }}"
-               class="{{ isActiveRoute('roles.*') ? 'active' : '' }}">
-              <i class="bi bi-sliders"></i><span>Roles</span>
-            </a>
-          </li>
-          @endcan
-          @can('users.index')
-          <li>
-            <a href="{{ route('users.index') }}"
-               class="{{ isActiveRoute('users.*') ? 'active' : '' }}">
-              <i class="bi bi-person-gear"></i><span>Usuarios</span>
-            </a>
-          </li>
-          @endcan
-        </ul>
-      </li>
-      @endif
+    function abrirPantalla(p) { if (p) window.location.href = p.url; }
 
-    </ul>
-</aside><!-- End Sidebar-->
+    texto.addEventListener('input', buscar);
+    texto.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown' && resultados.length) { e.preventDefault(); indice = (indice + 1) % resultados.length; pintar(); }
+        else if (e.key === 'ArrowUp' && resultados.length) { e.preventDefault(); indice = (indice - 1 + resultados.length) % resultados.length; pintar(); }
+        else if (e.key === 'Enter') { e.preventDefault(); abrirPantalla(resultados[indice]); }
+    });
+    lista.addEventListener('mousemove', function (e) {
+        const li = e.target.closest('[data-i]');
+        if (li && Number(li.dataset.i) !== indice) { indice = Number(li.dataset.i); pintar(); }
+    });
+    lista.addEventListener('click', function (e) {
+        const li = e.target.closest('[data-i]');
+        if (li) abrirPantalla(resultados[Number(li.dataset.i)]);
+    });
+
+    function abrirBuscador() {
+        texto.value = '';
+        buscar();
+        bootstrap.Modal.getOrCreateInstance(modal).show();
+    }
+    modal.addEventListener('shown.bs.modal', () => texto.focus());
+    document.getElementById('mlBuscarBoton').addEventListener('click', abrirBuscador);
+    document.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            modal.classList.contains('show') ? bootstrap.Modal.getInstance(modal).hide() : abrirBuscador();
+        }
+    });
+}());
+</script>
+@endpush

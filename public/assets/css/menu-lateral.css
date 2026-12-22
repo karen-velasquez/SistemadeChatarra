@@ -1,0 +1,236 @@
+/*
+ * Menú lateral con el diseño del SISTEMA ERP: fondo azul de la marca, letras claras,
+ * subgrupos marcados con una línea vertical, la pantalla actual resaltada, se contrae a
+ * una barra de íconos y tiene buscador de pantallas (Ctrl+K).
+ * Estructura y comportamiento: layouts/partials/menu.blade.php y App\Support\MenuLateral.
+ */
+:root {
+    --ml-fondo: #012970;       /* azul de la marca */
+    --ml-letras: 255 255 255;  /* canales r g b, para transparencias */
+    --ml-activo: #4154f1;      /* pantalla actual */
+    --ml-ancho: 280px;
+    --ml-ancho-contraido: 64px;
+}
+
+.sidebar.ml-sidebar {
+    background-color: var(--ml-fondo);
+    width: var(--ml-ancho);
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 0 20px rgba(1, 41, 112, .15);
+}
+
+/* ---------- Buscador ---------- */
+.ml-buscar-caja { padding: 12px 8px 0; }
+
+.ml-buscar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    border: 0;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: .875rem;
+    color: rgb(var(--ml-letras) / .7);
+    background: rgb(var(--ml-letras) / .1);
+    transition: background .15s, color .15s;
+}
+.ml-buscar:hover { background: rgb(var(--ml-letras) / .15); color: rgb(var(--ml-letras)); }
+.ml-buscar kbd {
+    font-family: inherit;
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: inherit;
+    background: rgb(var(--ml-letras) / .1);
+}
+.ml-crece { flex: 1; text-align: left; }
+
+/* ---------- Lista ---------- */
+.ml-nav {
+    position: relative;
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 16px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--ml-letras) / .55) transparent;
+}
+.ml-nav::-webkit-scrollbar { width: 6px; }
+.ml-nav::-webkit-scrollbar-thumb { background-color: rgb(var(--ml-letras) / .55); border-radius: 9999px; }
+
+/* Módulo (primer nivel, con ícono) */
+.ml-modulo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    border: 0;
+    background: none;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: .875rem;
+    font-weight: 500;
+    color: rgb(var(--ml-letras) / .7);
+    text-align: left;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background .15s, color .15s;
+}
+.ml-modulo i { font-size: 1.05rem; flex-shrink: 0; }
+.ml-modulo:hover { background: rgb(var(--ml-letras) / .1); color: rgb(var(--ml-letras)); }
+
+/* Opción final (pantalla) */
+.ml-opcion {
+    display: block;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: .875rem;
+    font-weight: 500;
+    line-height: 1.3;
+    color: rgb(var(--ml-letras) / .7);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    transition: background .15s, color .15s;
+}
+.ml-opcion:hover { background: rgb(var(--ml-letras) / .1); color: rgb(var(--ml-letras)); }
+
+/* Subgrupo (dentro de un módulo) */
+.ml-subgrupo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    border: 0;
+    background: none;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: .875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: rgb(var(--ml-letras) / .8);
+    text-align: left;
+    transition: background .15s, color .15s;
+}
+.ml-subgrupo:hover { background: rgb(var(--ml-letras) / .1); color: rgb(var(--ml-letras)); }
+
+/* Pantalla actual, y los grupos que la contienen */
+.ml-modulo.ml-activo,
+.ml-opcion.ml-activo { background: var(--ml-activo); color: #fff; }
+.ml-en-ruta { color: rgb(var(--ml-letras)); }
+
+/* Flecha que gira al abrir */
+.ml-flecha { font-size: .7rem !important; transition: transform .2s; }
+[aria-expanded="true"] > .ml-flecha { transform: rotate(90deg); }
+
+/* Hijos: sangría con línea vertical */
+.ml-hijos {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 4px 0 0 16px;
+    padding-left: 12px;
+    border-left: 1px solid rgb(var(--ml-letras) / .1);
+}
+.ml-hijos.ml-hijos-sub { margin-left: 12px; }
+.ml-hijos[hidden] { display: none !important; }
+
+/* ---------- Botón contraer ---------- */
+.ml-contraer {
+    border: 0;
+    border-top: 1px solid rgb(var(--ml-letras) / .1);
+    background: none;
+    padding: 12px;
+    color: rgb(var(--ml-letras) / .5);
+    transition: color .15s;
+}
+.ml-contraer:hover { color: rgb(var(--ml-letras)); }
+.ml-contraer i { display: inline-block; transition: transform .2s; }
+
+/* ---------- Menú contraído (solo en pantallas grandes) ---------- */
+@media (min-width: 992px) {
+    body.ml-contraido .sidebar.ml-sidebar { width: var(--ml-ancho-contraido); }
+    body.ml-contraido #main,
+    body.ml-contraido #footer { margin-left: var(--ml-ancho-contraido); }
+    body.ml-contraido.toggle-sidebar #main,
+    body.ml-contraido.toggle-sidebar #footer { margin-left: 0; }
+
+    body.ml-contraido .ml-texto,
+    body.ml-contraido .ml-nav .ml-hijos { display: none !important; }
+    body.ml-contraido .ml-modulo,
+    body.ml-contraido .ml-buscar { justify-content: center; padding-left: 0; padding-right: 0; }
+    body.ml-contraido .ml-contraer i { transform: rotate(180deg); }
+}
+
+/* ---------- Panel flotante (menú contraído) ---------- */
+.ml-flotante {
+    position: fixed;
+    left: var(--ml-ancho-contraido);
+    z-index: 997;
+    width: 260px;
+    overflow-y: auto;
+    padding: 8px;
+    background: var(--ml-fondo);
+    border: 1px solid rgb(var(--ml-letras) / .1);
+    border-radius: 0 6px 6px 0;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
+}
+.ml-flotante[hidden] { display: none; }
+.ml-flotante-nombre {
+    margin: 0;
+    padding: 4px 12px;
+    font-size: .875rem;
+    font-weight: 600;
+    color: rgb(var(--ml-letras));
+}
+.ml-flotante-titulo {
+    margin: 4px 0 0;
+    padding: 8px 12px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: rgb(var(--ml-letras) / .5);
+}
+.ml-flotante .ml-hijos-flotante { margin: 0 0 0 8px; padding-left: 8px; }
+
+/* ---------- Color propio de cada módulo ----------
+ * --ml-color viene de App\Support\MenuLateral (style en el módulo) y lo heredan sus opciones.
+ * Si el navegador no soporta color-mix(), se queda con los colores generales de arriba. */
+.ml-modulo i:first-child { color: var(--ml-color, inherit); }
+
+.ml-modulo:hover,
+.ml-subgrupo:hover,
+.ml-opcion:hover {
+    background: color-mix(in srgb, var(--ml-color, rgb(255 255 255)) 18%, transparent);
+}
+
+.ml-modulo.ml-activo,
+.ml-opcion.ml-activo {
+    background: color-mix(in srgb, var(--ml-color, var(--ml-activo)) 32%, transparent);
+    color: #fff;
+    box-shadow: inset 3px 0 0 var(--ml-color, var(--ml-activo));
+}
+
+/* El módulo que contiene la pantalla actual se reconoce aunque esté cerrado */
+.ml-modulo.ml-en-ruta { background: color-mix(in srgb, var(--ml-color, rgb(255 255 255)) 10%, transparent); }
+
+.ml-hijos { border-left-color: color-mix(in srgb, var(--ml-color, rgb(255 255 255)) 45%, transparent); }
+
+.ml-flotante { border-left: 3px solid var(--ml-color, rgb(var(--ml-letras) / .1)); }
+.ml-flotante-nombre { color: var(--ml-color, rgb(var(--ml-letras))); }
+
+/* ---------- Buscador de pantallas (modal) ---------- */
+.ml-buscador-dialogo { max-width: 36rem; margin-top: 8vh; }
+.ml-resultados { list-style: none; margin: 0; padding: 8px; max-height: 24rem; overflow-y: auto; }
+.ml-resultado { cursor: pointer; border-radius: 6px; padding: 8px 12px; color: #1f2937; }
+.ml-resultado-ruta { color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-resultado.ml-elegido { background: var(--ml-activo); color: #fff; }
+.ml-resultado.ml-elegido .ml-resultado-ruta { color: rgb(255 255 255 / .8); }
+.ml-sin-resultados { padding: 2rem 0; text-align: center; color: #6b7280; font-size: .875rem; }
