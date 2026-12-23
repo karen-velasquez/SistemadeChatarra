@@ -140,6 +140,18 @@
         <label class="form-check-label fw-bold mb-0" for="chk_prov_{{ $provId }}">
           <i class="bi bi-box-seam me-1"></i>{{ $prov->nombre ?? 'Proveedor #'.$provId }}
         </label>
+        @foreach($saldosProveedor[$provId] ?? [] as $mon => $sp)
+          @if($sp['contra'] > 0.005)
+            <span class="badge bg-danger-subtle text-danger border border-danger-subtle {{ $loop->first ? 'ms-2' : '' }}" title="Suma de lo que falta pagar en sus contratos">
+              En contra {{ $mon }} {{ number_format($sp['contra'], 2, ',', '.') }}
+            </span>
+          @endif
+          @if($sp['favor'] > 0.005)
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle" title="Pagado de más en otros contratos: se puede compensar desde Pagos a proveedores (botón ⇄) para pagarle menos">
+              A favor {{ $mon }} {{ number_format($sp['favor'], 2, ',', '.') }}
+            </span>
+          @endif
+        @endforeach
         <span class="ms-auto text-muted small">{{ $ctrs->count() }} contrato(s)</span>
         {{-- Contador de seleccionados, visible con el grupo cerrado --}}
         <span class="badge bg-primary d-none" id="badge_sel_{{ $provId }}"></span>

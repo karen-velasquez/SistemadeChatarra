@@ -139,7 +139,11 @@ class BalanceController extends Controller
         $pagosHastaCorte = fn ($q) => $q->whereNull('deleted_at')->where('fecha_pago', '<=', $this->corte);
 
         $porProveedor = [];
-        Contrato::with(['proveedor:id,nombre', 'pagosProveedor' => $pagosHastaCorte])
+        // Las compensaciones trasladan saldo entre contratos del mismo proveedor (ya en la moneda del contrato).
+        $compHastaCorte = fn ($q) => $q->whereDate('fecha', '<=', $this->corte);
+
+        Contrato::with(['proveedor:id,nombre', 'pagosProveedor' => $pagosHastaCorte,
+                'compensacionesEntrantes' => $compHastaCorte, 'compensacionesSalientes' => $compHastaCorte])
             ->whereNotNull('proveedor_id')
             ->where(fn ($q) => $q->whereDate('fecha_inicio', '<=', $this->corte)->orWhereHas('pagosProveedor', $pagosHastaCorte))
             ->get()
@@ -149,7 +153,8 @@ class BalanceController extends Controller
 
                 $moneda  = $c->moneda ?? 'BOB';
                 $pactado = $c->fecha_inicio && $c->fecha_inicio->format('Y-m-d') <= $this->corte ? (float) $c->monto_total : 0;
-                $saldo   = $pactado - $this->pagadoEn($c->pagosProveedor, $moneda);
+                $saldo   = $pactado - $this->pagadoEn($c->pagosProveedor, $moneda)
+                    - $c->compensacionesEntrantes->sum('monto') + $c->compensacionesSalientes->sum('monto');
                 if (abs($saldo) < 0.005) return;
 
                 if ($empresa === null) {

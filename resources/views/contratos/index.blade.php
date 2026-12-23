@@ -199,6 +199,11 @@
                                                 <i class="bi bi-lock-fill me-1"></i>Envíos cerrados
                                             </span>
                                         @endif
+                                        @if($c->pagos_cerrados)
+                                            <br><span class="badge bg-dark mt-1" style="font-size:.65rem">
+                                                <i class="bi bi-lock-fill me-1"></i>Pagos cerrados
+                                            </span>
+                                        @endif
                                     </td>
                                     <td style="white-space:nowrap;">{{ $c->created_at?->format('d/m/Y H:i') ?? '-' }}</td>
                                     <td>{{ $c->usuarioCreador->name ?? '—' }}</td>
@@ -234,6 +239,21 @@
                                                     <a class="dropdown-item text-success" href="{{ route('contratos.descerrar', $c->uuid) }}"
                                                         onclick="return confirm('¿Reabrir los envíos del contrato {{ $c->numero_contrato }}? Volverá a estar editable y saldrá de la liquidación de envíos.')">
                                                         <i class="bi bi-unlock"></i> Reabrir Envíos
+                                                    </a>
+                                                </li>
+                                                @endif
+                                                @endcan
+                                                @can('pagos_proveedores.cerrar')
+                                                @if($c->pagos_cerrados)
+                                                <li>
+                                                    <a class="dropdown-item text-success" href="#" onclick="accionPagosContrato('{{ $c->uuid }}', 'reabrir-pagos', '¿Reabrir los pagos del contrato {{ $c->numero_contrato }}?'); return false;">
+                                                        <i class="bi bi-unlock"></i> Reabrir Pagos
+                                                    </a>
+                                                </li>
+                                                @elseif($c->envios_cerrados)
+                                                <li>
+                                                    <a class="dropdown-item text-dark" href="#" onclick="accionPagosContrato('{{ $c->uuid }}', 'cerrar-pagos', '¿Cerrar los pagos del contrato {{ $c->numero_contrato }}? Ya no se podrán registrar, editar ni eliminar pagos.'); return false;">
+                                                        <i class="bi bi-lock"></i> Cierre de Pagos
                                                     </a>
                                                 </li>
                                                 @endif
@@ -1483,6 +1503,27 @@ function guardarBoletaTramo(tramoUuid, btn) {
             }
             Swal.fire('Error', 'Error al guardar la boleta. Intente de nuevo.', 'error');
         });
+}
+</script>
+<script>
+// Cierre / reapertura de pagos: misma ruta que en Pagos a proveedores (responde JSON).
+function accionPagosContrato(uuid, accion, pregunta) {
+    Swal.fire({ title: pregunta, icon: 'question', showCancelButton: true, confirmButtonText: 'Sí', cancelButtonText: 'Cancelar' })
+    .then(res => {
+        if (!res.isConfirmed) return;
+        fetch(`${url_global}/pagos/proveedores/contrato/${uuid}/${accion}`, {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'Accept': 'application/json' },
+        })
+        .then(r => {
+            if (r.status === 419 || r.redirected) return Promise.reject('sesion_expirada');
+            return r.json().then(d => ({ ok: r.ok, d }));
+        })
+        .then(({ ok, d }) => Swal.fire(ok ? 'Listo' : 'No se pudo completar', d.message, ok ? 'success' : 'error')
+            .then(() => { if (ok) window.location.reload(); }))
+        .catch(err => Swal.fire(err === 'sesion_expirada' ? 'Sesión expirada' : 'Error',
+            err === 'sesion_expirada' ? 'Recarga la página e inicia sesión de nuevo.' : 'Intente de nuevo.', 'warning'));
+    });
 }
 </script>
 @endsection

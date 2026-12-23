@@ -43,6 +43,31 @@ class PagoProveedor extends Model
     {
         parent::boot();
         static::creating(fn($m) => $m->uuid = Str::uuid()->toString());
+
+        // Un contrato con los pagos cerrados no admite pagos nuevos ni cambios que muevan su
+        // saldo, venga de donde venga (pago individual, pago masivo, lotes). Se valida aquí,
+        // en un solo lugar, para que ningún camino lo saltee.
+        static::saving(fn ($pago) => self::verificarPagosAbiertos($pago));
+        static::deleting(fn ($pago) => self::verificarPagosAbiertos($pago, true));
+    }
+
+    private static function verificarPagosAbiertos(self $pago, bool $eliminando = false): void
+    {
+        // Cargar voucher o código de transferencia de un pago ya hecho no cambia el saldo: se permite.
+        $cambiaSaldo = $eliminando || !$pago->exists || $pago->isDirty(['monto', 'moneda_pago', 'tipo_cambio', 'contrato_id']);
+        if (!$cambiaSaldo) {
+            return;
+        }
+
+        $cerrado = Contrato::whereIn('id', array_filter([$pago->contrato_id, $pago->getOriginal('contrato_id')]))
+            ->where('pagos_cerrados', true)
+            ->value('numero_contrato');
+
+        if ($cerrado) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'contrato_id' => "El contrato {$cerrado} tiene los pagos cerrados. Reabra sus pagos para registrar, editar o eliminar pagos.",
+            ]);
+        }
     }
 
     public function contrato()

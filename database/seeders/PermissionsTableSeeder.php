@@ -92,6 +92,7 @@ class PermissionsTableSeeder extends Seeder
             ['name' => 'pagos_proveedores.create',  'descripcion' => 'Registrar Pagos a Proveedores', 'grupo' => 'PAGOS_PROVEEDORES'],
             ['name' => 'pagos_proveedores.edit',    'descripcion' => 'Editar Pagos a Proveedores',    'grupo' => 'PAGOS_PROVEEDORES'],
             ['name' => 'pagos_proveedores.destroy', 'descripcion' => 'Eliminar Pagos a Proveedores',  'grupo' => 'PAGOS_PROVEEDORES'],
+            ['name' => 'pagos_proveedores.cerrar',  'descripcion' => 'Cerrar pagos y compensar saldos de contratos', 'grupo' => 'PAGOS_PROVEEDORES'],
             // Pagos a camiones
             ['name' => 'pagos_camiones.index',   'descripcion' => 'Ver Pagos a Camiones',       'grupo' => 'PAGOS_CAMIONES'],
             ['name' => 'pagos_camiones.create',  'descripcion' => 'Registrar Pagos a Camiones', 'grupo' => 'PAGOS_CAMIONES'],

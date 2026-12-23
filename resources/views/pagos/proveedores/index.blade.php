@@ -144,6 +144,7 @@
                                 $mon     = $c->moneda ?? 'BOB';
                                 $pagado  = $c->total_pagado_proveedor;
                                 $saldo   = $c->saldo_pendiente_proveedor;
+                                $saldoNeto = $c->saldo_neto_proveedor; // negativo = a favor (se pagó de más)
                                 $total   = (float) $c->monto_total;
                                 $pct     = $total > 0 ? min(100, round($pagado / $total * 100)) : 0;
                                 $rowClass = $saldo <= 0 ? 'table-success' : '';
@@ -153,6 +154,9 @@
                                 data-fecha="{{ $c->fecha_inicio?->format('Y-m-d') }}"
                                 data-saldo="{{ $saldo }}"
                                 data-contrato="{{ $c->numero_contrato }}"
+                                data-id="{{ $c->id }}"
+                                data-moneda="{{ $mon }}"
+                                data-saldo-neto="{{ $saldoNeto }}"
                                 data-tipo="{{ $c->tipo_contrato }}"
                                 data-codigos="{{ $codigosProv->implode(' ') }}">
                                 <td style="white-space:nowrap;">
@@ -160,6 +164,9 @@
                                         {{ $c->numero_contrato }}
                                     </a>
                                     <small class="text-muted d-block">{{ $c->fecha_inicio?->format('d/m/Y') ?? '—' }}</small>
+                                    @if($c->pagos_cerrados)
+                                        <span class="badge bg-dark mt-1" title="Cerrados el {{ $c->pagos_cerrados_at?->format('d/m/Y H:i') }}"><i class="bi bi-lock-fill me-1"></i>Pagos cerrados</span>
+                                    @endif
                                 </td>
                                 <td>{{ $c->proveedor->nombre ?? '—' }}</td>
                                 <td>
@@ -172,8 +179,17 @@
                                 </td>
                                 <td class="text-end">{{ $mon }} {{ number_format($total, 2, ',', '.') }}</td>
                                 <td class="text-end text-success">{{ $mon }} {{ number_format($pagado, 2, ',', '.') }}</td>
-                                <td class="text-end {{ $saldo > 0 ? 'text-danger fw-semibold' : 'text-success' }}">
-                                    {{ $mon }} {{ number_format($saldo, 2, ',', '.') }}
+                                <td class="text-end">
+                                    @if($saldoNeto > 0.005)
+                                        <span class="text-danger fw-semibold">{{ $mon }} {{ number_format($saldoNeto, 2, ',', '.') }}</span>
+                                        <small class="d-block text-muted">en contra</small>
+                                    @elseif($saldoNeto < -0.005)
+                                        <span class="text-primary fw-semibold">{{ $mon }} {{ number_format(-$saldoNeto, 2, ',', '.') }}</span>
+                                        <small class="d-block text-primary">a favor</small>
+                                    @else
+                                        <span class="text-success">{{ $mon }} 0,00</span>
+                                        <small class="d-block text-success">saldado</small>
+                                    @endif
                                 </td>
                                 <td style="min-width:160px;">
                                     @php
@@ -245,11 +261,31 @@
                                     </button>
                                     @endcan
                                     @can('pagos_proveedores.create')
+                                    @unless($c->pagos_cerrados)
                                     <button class="btn btn-sm btn-outline-success"
                                         onclick="abrirModalPago({{ $c->id }}, '{{ addslashes($c->numero_contrato) }} — {{ addslashes($c->proveedor->nombre ?? '') }}', {{ $saldo }}, '{{ $mon }}', {{ $c->proveedor_id ?? 'null' }})"
                                         title="Registrar pago">
                                         <i class="bi bi-plus-circle"></i>
                                     </button>
+                                    @endunless
+                                    @endcan
+                                    @can('pagos_proveedores.cerrar')
+                                        @if($saldoNeto < -0.005)
+                                            <button class="btn btn-sm btn-outline-primary"
+                                                onclick="abrirCompensar({{ $c->id }}, @js($c->numero_contrato), {{ $c->proveedor_id ?? 'null' }}, @js($mon), {{ -$saldoNeto }})"
+                                                title="Compensar: usar el saldo a favor en otro contrato del proveedor">
+                                                <i class="bi bi-arrow-left-right"></i>
+                                            </button>
+                                        @endif
+                                        @if($c->pagos_cerrados)
+                                            <button class="btn btn-sm btn-outline-secondary" onclick="reabrirPagosContrato(@js($c->uuid), @js($c->numero_contrato))" title="Reabrir pagos">
+                                                <i class="bi bi-unlock"></i>
+                                            </button>
+                                        @elseif($c->envios_cerrados)
+                                            <button class="btn btn-sm btn-outline-dark" onclick="cerrarPagosContrato(@js($c->uuid), @js($c->numero_contrato), {{ $saldoNeto }}, @js($mon))" title="Cerrar pagos">
+                                                <i class="bi bi-lock"></i>
+                                            </button>
+                                        @endif
                                     @endcan
                                 </td>
                             </tr>
@@ -1212,10 +1248,37 @@ function verDetalle(contratoId) {
 
             if (excesoPago > 0.009) {
                 html += `
-                <div class="alert alert-danger py-2 mb-3">
-                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                    <strong>Pago en exceso:</strong> se pagó ${mon} ${_fmtP(excesoPago)} de más sobre el total acordado.
+                <div class="alert alert-primary py-2 mb-3">
+                    <i class="bi bi-info-circle-fill me-1"></i>
+                    <strong>Saldo a favor:</strong> se pagó ${mon} ${_fmtP(excesoPago)} de más sobre el total acordado.
+                    Se puede compensar con otro contrato de este proveedor (botón <i class="bi bi-arrow-left-right"></i> en la tabla).
                 </div>`;
+            }
+
+            if (d.pagos_cerrados) {
+                html += `
+                <div class="alert alert-dark py-2 mb-3">
+                    <i class="bi bi-lock-fill me-1"></i>
+                    <strong>Pagos cerrados</strong> el ${d.pagos_cerrados_at || ''}: no se pueden registrar, editar ni eliminar pagos de este contrato.
+                </div>`;
+            }
+
+            if (d.compensaciones && d.compensaciones.length) {
+                html += `<div class="mb-3"><div class="small fw-semibold text-muted mb-1">Compensaciones entre contratos</div>`;
+                d.compensaciones.forEach(c => {
+                    const signo = c.monto >= 0 ? '+' : '−';
+                    html += `
+                    <div class="rounded-2 border px-3 py-2 mb-1 bg-light d-flex align-items-start gap-3">
+                        <div class="flex-grow-1">
+                            <div class="fw-semibold ${c.monto >= 0 ? 'text-success' : 'text-primary'}">${signo} ${mon} ${_fmtP(Math.abs(c.monto))}</div>
+                            <div class="small">${_escP(c.texto)}</div>
+                            <div class="text-muted small">${c.fecha} · ${_escP(c.usuario)}${c.observaciones ? ' · ' + _escP(c.observaciones) : ''}</div>
+                        </div>
+                        ${canCerrarPagos ? `<button class="btn btn-sm btn-outline-danger border-0" title="Anular compensación"
+                            onclick="anularCompensacion('${c.uuid}')"><i class="bi bi-x-circle"></i></button>` : ''}
+                    </div>`;
+                });
+                html += `</div>`;
             }
 
             if (!d.pagos || d.pagos.length === 0) {
@@ -1271,12 +1334,12 @@ function verDetalle(contratoId) {
                                     class="btn btn-sm btn-outline-secondary border-0" title="Descargar voucher">
                                     <i class="bi bi-download"></i>
                                 </a>` : ''}
-                                ${canEditPago ? `<button class="btn btn-sm btn-outline-primary border-0"
+                                ${canEditPago && !d.pagos_cerrados ? `<button class="btn btn-sm btn-outline-primary border-0"
                                     onclick="abrirEditarPagoProveedor('${p.uuid}','${p.tipo}',${p.monto},'${p.moneda_pago}','${p.fecha}','${p.metodo}',${p.tiene_voucher},${p.voucher_es_imagen},'${p.boleta || ''}')"
                                     title="Editar">
                                     <i class="bi bi-pencil"></i>
                                 </button>` : ''}
-                                ${canDeletePago ? `<a href="${url_global}/pagos/proveedores/${p.uuid}/destroy"
+                                ${canDeletePago && !d.pagos_cerrados ? `<a href="${url_global}/pagos/proveedores/${p.uuid}/destroy"
                                    class="btn btn-sm btn-outline-danger border-0"
                                    onclick="return confirm('¿Eliminar este pago?')" title="Eliminar">
                                    <i class="bi bi-trash"></i>
@@ -1291,5 +1354,187 @@ function verDetalle(contratoId) {
             document.getElementById('det_body').innerHTML = html;
         });
 }
+// ===================== Cierre de pagos y compensación de saldos =====================
+const canCerrarPagos = @json(auth()->user()->can('pagos_proveedores.cerrar'));
+
+// Envía una acción y refresca solo la tabla (no se pierden los filtros).
+function _accionContrato(url, metodo, cuerpo) {
+    return fetch(url, {
+        method: metodo,
+        headers: {
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+            'Accept': 'application/json',
+            ...(cuerpo ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+    })
+    .then(r => {
+        if (r.status === 419 || r.redirected) return Promise.reject('sesion_expirada');
+        return r.json().then(d => ({ ok: r.ok, d }));
+    })
+    .then(({ ok, d }) => {
+        if (!ok) {
+            const msg = d.errors ? Object.values(d.errors)[0]?.[0] : d.message;
+            Swal.fire('No se pudo completar', msg || 'Intente de nuevo.', 'error');
+            return false;
+        }
+        recargarTablaPagosProveedores();
+        Swal.fire({ title: 'Listo', text: d.message, icon: 'success' });
+        return true;
+    })
+    .catch(err => {
+        if (err === 'sesion_expirada') {
+            Swal.fire({ title: 'Sesión expirada', text: 'Recarga la página e inicia sesión de nuevo.', icon: 'warning', confirmButtonText: 'Recargar' })
+                .then(() => window.location.reload());
+        } else {
+            Swal.fire('Error', 'No se pudo completar la acción. Intente de nuevo.', 'error');
+        }
+        return false;
+    });
+}
+
+function cerrarPagosContrato(uuid, numero, saldoNeto, moneda) {
+    const monto = moneda + ' ' + _fmtP(Math.abs(saldoNeto));
+    const estado = Math.abs(saldoNeto) < 0.005
+        ? '<strong class="text-success">queda saldado</strong> (no se debe nada).'
+        : (saldoNeto > 0
+            ? `queda con un saldo <strong class="text-danger">en contra de ${monto}</strong> (se le debe al proveedor).`
+            : `queda con un saldo <strong class="text-primary">a favor de ${monto}</strong> (se le pagó de más).`);
+    Swal.fire({
+        title: '¿Cerrar los pagos del contrato ' + numero + '?',
+        html: 'El contrato ' + estado + '<br><br>Después de cerrar no se pueden registrar, editar ni eliminar pagos. '
+            + 'El saldo se puede nivelar después compensando con otro contrato del proveedor.',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, cerrar pagos',
+        cancelButtonText: 'Cancelar',
+    }).then(res => {
+        if (res.isConfirmed) _accionContrato(`${url_global}/pagos/proveedores/contrato/${uuid}/cerrar-pagos`, 'POST');
+    });
+}
+
+function reabrirPagosContrato(uuid, numero) {
+    Swal.fire({
+        title: '¿Reabrir los pagos del contrato ' + numero + '?',
+        text: 'Se podrán registrar y corregir pagos otra vez.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, reabrir',
+        cancelButtonText: 'Cancelar',
+    }).then(res => {
+        if (res.isConfirmed) _accionContrato(`${url_global}/pagos/proveedores/contrato/${uuid}/reabrir-pagos`, 'POST');
+    });
+}
+
+function anularCompensacion(uuid) {
+    Swal.fire({
+        title: '¿Anular esta compensación?',
+        text: 'Los dos contratos vuelven al saldo que tenían antes.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, anular',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#dc3545',
+    }).then(res => {
+        if (!res.isConfirmed) return;
+        _accionContrato(`${url_global}/pagos/proveedores/compensaciones/${uuid}`, 'DELETE')
+            .then(ok => { if (ok && contratoDetalleActual) verDetalle(contratoDetalleActual); });
+    });
+}
+
+// Contratos del mismo proveedor y moneda con saldo en contra: salen de las filas de la tabla.
+function abrirCompensar(origenId, numero, proveedorId, moneda, saldoFavor) {
+    const destinos = Array.from(document.querySelectorAll('#tabla_pagos_prov tbody tr[data-id]'))
+        .filter(tr => tr.dataset.proveedorId == proveedorId && tr.dataset.moneda === moneda
+            && tr.dataset.id != origenId && parseFloat(tr.dataset.saldoNeto) > 0.005)
+        .map(tr => ({ id: tr.dataset.id, numero: tr.dataset.contrato, saldo: parseFloat(tr.dataset.saldoNeto) }));
+
+    if (!destinos.length) {
+        Swal.fire('Sin contratos para compensar',
+            `El proveedor no tiene otro contrato en ${moneda} con saldo pendiente. El saldo a favor de ${moneda} ${_fmtP(saldoFavor)} queda registrado hasta que llegue un contrato con el cual nivelarlo.`,
+            'info');
+        return;
+    }
+
+    document.getElementById('comp_origen_id').value = origenId;
+    document.getElementById('comp_origen').textContent = numero;
+    document.getElementById('comp_favor').textContent = moneda + ' ' + _fmtP(saldoFavor);
+    document.getElementById('comp_favor').dataset.valor = saldoFavor;
+    const sel = document.getElementById('comp_destino');
+    sel.innerHTML = destinos.map(dd => `<option value="${dd.id}" data-saldo="${dd.saldo}">${_escP(dd.numero)} — le falta pagar ${moneda} ${_fmtP(dd.saldo)}</option>`).join('');
+    document.getElementById('comp_fecha').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('comp_obs').value = '';
+    _sugerirMontoCompensacion();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCompensar')).show();
+}
+
+// Por defecto se compensa lo máximo posible: el menor entre el saldo a favor y lo que falta pagar en el destino.
+function _sugerirMontoCompensacion() {
+    const favor = parseFloat(document.getElementById('comp_favor').dataset.valor) || 0;
+    const opt = document.getElementById('comp_destino').selectedOptions[0];
+    const deuda = opt ? parseFloat(opt.dataset.saldo) : 0;
+    document.getElementById('comp_monto').value = Math.min(favor, deuda).toFixed(2);
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    document.getElementById('comp_destino')?.addEventListener('change', _sugerirMontoCompensacion);
+    document.getElementById('formCompensar')?.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const btn = document.getElementById('comp_guardar');
+        btn.disabled = true;
+        _accionContrato(`${url_global}/pagos/proveedores/compensaciones`, 'POST', {
+            contrato_origen_id: document.getElementById('comp_origen_id').value,
+            contrato_destino_id: document.getElementById('comp_destino').value,
+            monto: document.getElementById('comp_monto').value,
+            fecha: document.getElementById('comp_fecha').value,
+            observaciones: document.getElementById('comp_obs').value,
+        }).then(ok => {
+            btn.disabled = false;
+            if (ok) bootstrap.Modal.getInstance(document.getElementById('modalCompensar'))?.hide();
+        });
+    });
+});
 </script>
+
+{{-- Modal: compensar saldo a favor con otro contrato del mismo proveedor --}}
+<div class="modal fade" id="modalCompensar" tabindex="-1">
+    <div class="modal-dialog">
+        <form class="modal-content" id="formCompensar">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-arrow-left-right me-1"></i>Compensar saldo entre contratos</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="comp_origen_id">
+                <div class="alert alert-primary py-2 small">
+                    El contrato <strong id="comp_origen"></strong> tiene un saldo a favor de <strong id="comp_favor"></strong>
+                    (se le pagó de más al proveedor). Ese saldo se aplica a otro contrato del mismo proveedor, que queda pagado por ese monto.
+                    <strong>No mueve dinero de ningún banco.</strong>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Aplicar al contrato <span class="text-danger">(*)</span></label>
+                    <select id="comp_destino" class="form-select" required></select>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Monto a compensar <span class="text-danger">(*)</span></label>
+                        <input type="number" step="0.01" min="0.01" id="comp_monto" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Fecha <span class="text-danger">(*)</span></label>
+                        <input type="date" id="comp_fecha" class="form-control" required>
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <label class="form-label">Observaciones</label>
+                    <input type="text" id="comp_obs" class="form-control" maxlength="500" placeholder="Opcional">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary" id="comp_guardar">Compensar</button>
+            </div>
+        </form>
+    </div>
+</div>
 @endsection

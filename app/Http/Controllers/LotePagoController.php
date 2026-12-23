@@ -494,6 +494,7 @@ class LotePagoController extends Controller
         $contratos = Contrato::with('proveedor')
             ->whereNull('deleted_at')
             ->whereNotNull('proveedor_id')
+            ->where('pagos_cerrados', false)
             ->get()
             ->filter(fn($c) => $c->saldo_pendiente_proveedor > 0)
             ->map(fn($c) => [

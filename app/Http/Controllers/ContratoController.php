@@ -714,6 +714,13 @@ class ContratoController extends Controller
             return $retorno;
         }
 
+        // Con los pagos cerrados, el saldo final ya se definió sobre estos envíos: hay que
+        // reabrir los pagos primero (Pagos a proveedores) para no dejar un cierre inválido.
+        if ($contrato->pagos_cerrados) {
+            Alert::warning('Pagos cerrados', "El contrato {$contrato->numero_contrato} tiene los pagos cerrados. Reabra sus pagos en Pagos a proveedores antes de reabrir los envíos.");
+            return $retorno;
+        }
+
         // Reabrir: el contrato vuelve a estar editable y sale de la liquidación
         // (la liquidación solo lista contratos con envios_cerrados = true).
         $contrato->update([

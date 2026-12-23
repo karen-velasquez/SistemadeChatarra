@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CompensacionContrato;
 use App\Models\Contrato;
 use App\Models\CuentaEmpresa;
 use App\Models\LotePago;
@@ -28,7 +29,7 @@ class PagoProveedorController extends Controller
 
     public function index()
     {
-        $contratos = Contrato::with(['proveedor', 'pagosProveedor', 'contratoCamiones.tramos', 'usuarioCreador'])
+        $contratos = Contrato::with(['proveedor', 'pagosProveedor', 'contratoCamiones.tramos', 'usuarioCreador', 'compensacionesEntrantes', 'compensacionesSalientes'])
             ->whereNotNull('proveedor_id')
             ->whereNotNull('monto_total')
             ->orderByDesc('created_at')
@@ -231,7 +232,22 @@ class PagoProveedorController extends Controller
             'proveedor',
             'pagosProveedor.cuentaDestino.banco',
             'pagosProveedor.cuentaOrigen.empresa',
+            'compensacionesEntrantes.origen', 'compensacionesEntrantes.usuario',
+            'compensacionesSalientes.destino', 'compensacionesSalientes.usuario',
         ])->findOrFail($id);
+
+        // Compensaciones: + recibidas de otro contrato, - entregadas a otro contrato.
+        $compensaciones = $contrato->compensacionesEntrantes->map(fn ($c) => [
+                'uuid' => $c->uuid, 'monto' => $c->monto, 'fecha' => $c->fecha->format('d/m/Y'),
+                'texto' => 'Saldo a favor del contrato ' . ($c->origen->numero_contrato ?? '—') . ' aplicado a este',
+                'usuario' => $c->usuario->name ?? '—', 'observaciones' => $c->observaciones,
+            ])
+            ->concat($contrato->compensacionesSalientes->map(fn ($c) => [
+                'uuid' => $c->uuid, 'monto' => -$c->monto, 'fecha' => $c->fecha->format('d/m/Y'),
+                'texto' => 'Saldo a favor de este contrato aplicado al ' . ($c->destino->numero_contrato ?? '—'),
+                'usuario' => $c->usuario->name ?? '—', 'observaciones' => $c->observaciones,
+            ]))
+            ->values();
 
         return response()->json([
             'id'              => $contrato->id,
@@ -241,6 +257,10 @@ class PagoProveedorController extends Controller
             'moneda'          => $contrato->moneda ?? 'BOB',
             'total_pagado'    => $contrato->total_pagado_proveedor,
             'saldo_pendiente' => $contrato->saldo_pendiente_proveedor,
+            'saldo_neto'      => $contrato->saldo_neto_proveedor,
+            'pagos_cerrados'  => $contrato->pagos_cerrados,
+            'pagos_cerrados_at' => $contrato->pagos_cerrados_at?->format('d/m/Y H:i'),
+            'compensaciones'  => $compensaciones,
             'pagos'           => $contrato->pagosProveedor->map(fn($p) => [
                 'uuid'           => $p->uuid,
                 'tipo'           => $p->tipo_pago_label,
@@ -272,6 +292,99 @@ class PagoProveedorController extends Controller
                 ] : null,
             ]),
         ]);
+    }
+
+    // Deja el contrato saldado con el proveedor: no admite más pagos (salvo que se reabra).
+    // Puede quedar con saldo a favor o en contra, que se nivela después compensando con otro contrato.
+    public function cerrarPagos(string $uuid)
+    {
+        $contrato = Contrato::where('uuid', $uuid)->firstOrFail();
+
+        if (!$contrato->envios_cerrados) {
+            return response()->json(['message' => "Primero hay que cerrar los envíos del contrato {$contrato->numero_contrato}: mientras lleguen camiones el monto final no se conoce."], 422);
+        }
+        if ($contrato->pagos_cerrados) {
+            return response()->json(['message' => "Los pagos del contrato {$contrato->numero_contrato} ya están cerrados."], 422);
+        }
+
+        $contrato->update(['pagos_cerrados' => true, 'pagos_cerrados_at' => now()]);
+
+        return response()->json(['message' => "Pagos del contrato {$contrato->numero_contrato} cerrados. " . $this->textoSaldo($contrato)]);
+    }
+
+    public function reabrirPagos(string $uuid)
+    {
+        $contrato = Contrato::where('uuid', $uuid)->firstOrFail();
+        $contrato->update(['pagos_cerrados' => false, 'pagos_cerrados_at' => null]);
+
+        return response()->json(['message' => "Pagos del contrato {$contrato->numero_contrato} reabiertos: ya se pueden registrar o corregir pagos."]);
+    }
+
+    // Aplica (parte de) el saldo a favor de un contrato a otro del mismo proveedor que tiene
+    // saldo en contra. No mueve dinero de ningún banco: solo traslada el saldo entre contratos.
+    public function compensar(Request $request)
+    {
+        $data = $request->validate([
+            'contrato_origen_id'  => 'required|exists:contratos,id',
+            'contrato_destino_id' => 'required|exists:contratos,id|different:contrato_origen_id',
+            'monto'               => 'required|numeric|min:0.01',
+            'fecha'               => 'required|date',
+            'observaciones'       => 'nullable|string|max:500',
+        ], [
+            'contrato_destino_id.required'  => 'Elija el contrato al que se aplica el saldo.',
+            'contrato_destino_id.different' => 'El contrato destino debe ser distinto del origen.',
+        ]);
+
+        $origen  = Contrato::findOrFail($data['contrato_origen_id']);
+        $destino = Contrato::findOrFail($data['contrato_destino_id']);
+        $monto   = round((float) $data['monto'], 2);
+
+        $error = match (true) {
+            $origen->proveedor_id !== $destino->proveedor_id => 'Solo se puede compensar entre contratos del mismo proveedor.',
+            ($origen->moneda ?? 'BOB') !== ($destino->moneda ?? 'BOB') => 'Los dos contratos deben estar en la misma moneda.',
+            -$origen->saldo_neto_proveedor < $monto - 0.005 => 'El contrato ' . $origen->numero_contrato . ' solo tiene ' . number_format(max(0, -$origen->saldo_neto_proveedor), 2, ',', '.') . ' de saldo a favor.',
+            $destino->saldo_neto_proveedor < $monto - 0.005 => 'Al contrato ' . $destino->numero_contrato . ' solo le falta pagar ' . number_format(max(0, $destino->saldo_neto_proveedor), 2, ',', '.') . '.',
+            default => null,
+        };
+        if ($error) {
+            return response()->json(['message' => $error], 422);
+        }
+
+        CompensacionContrato::create([
+            'contrato_origen_id'  => $origen->id,
+            'contrato_destino_id' => $destino->id,
+            'monto'               => $monto,
+            'fecha'               => $data['fecha'],
+            'observaciones'       => $data['observaciones'] ?? null,
+        ]);
+
+        $moneda = $origen->moneda ?? 'BOB';
+
+        return response()->json([
+            'message' => "Se aplicaron {$moneda} " . number_format($monto, 2, ',', '.') . " del contrato {$origen->numero_contrato} al {$destino->numero_contrato}. "
+                . "{$origen->numero_contrato}: " . $this->textoSaldo($origen->fresh()) . " {$destino->numero_contrato}: " . $this->textoSaldo($destino->fresh()),
+        ]);
+    }
+
+    public function anularCompensacion(string $uuid)
+    {
+        $compensacion = CompensacionContrato::where('uuid', $uuid)->firstOrFail();
+        $compensacion->delete();
+
+        return response()->json(['message' => 'Compensación anulada: los dos contratos vuelven a su saldo anterior.']);
+    }
+
+    private function textoSaldo(Contrato $contrato): string
+    {
+        $saldo  = $contrato->saldo_neto_proveedor;
+        $moneda = $contrato->moneda ?? 'BOB';
+        $monto  = $moneda . ' ' . number_format(abs($saldo), 2, ',', '.');
+
+        return match (true) {
+            abs($saldo) < 0.005 => 'Queda saldado (sin deuda).',
+            $saldo > 0          => "Queda un saldo en contra de {$monto} (se le debe al proveedor).",
+            default             => "Queda un saldo a favor de {$monto} (se le pagó de más al proveedor).",
+        };
     }
 
     public function verVoucher($uuid)
@@ -316,6 +429,7 @@ class PagoProveedorController extends Controller
             ->whereNotNull('proveedor_id')
             ->whereNotNull('monto_total')
             ->whereRaw('monto_total > 0')
+            ->where('pagos_cerrados', false)
             ->orderByDesc('created_at')
             ->get()
             ->filter(fn($c) => $c->saldo_pendiente_proveedor > 0);
@@ -351,7 +465,18 @@ class PagoProveedorController extends Controller
             ])->values(),
         ]));
 
-        return view('pagos.proveedores.pago_masivo', compact('contratos', 'cuentasPorProveedor', 'empresas', 'boletasPorContrato'));
+        // Saldo de cada proveedor sumando TODOS sus contratos (también los cerrados o pagados de más),
+        // por moneda: 'favor' = lo pagado de más (compensable), 'contra' = lo que aún se le debe.
+        $saldosProveedor = Contrato::with(['pagosProveedor', 'compensacionesEntrantes', 'compensacionesSalientes'])
+            ->whereIn('proveedor_id', $proveedorIds)
+            ->get()
+            ->groupBy('proveedor_id')
+            ->map(fn ($ctrs) => $ctrs->groupBy(fn ($c) => $c->moneda ?? 'BOB')->map(fn ($g) => [
+                'favor'  => round(-$g->sum(fn ($c) => min(0, $c->saldo_neto_proveedor)), 2),
+                'contra' => round($g->sum(fn ($c) => max(0, $c->saldo_neto_proveedor)), 2),
+            ]));
+
+        return view('pagos.proveedores.pago_masivo', compact('contratos', 'cuentasPorProveedor', 'empresas', 'boletasPorContrato', 'saldosProveedor'));
     }
 
     public function pagoMasivoStore(Request $request)

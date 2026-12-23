@@ -218,6 +218,10 @@ use Illuminate\Support\Facades\Route;
     Route::get('pagos/proveedores/{uuid}/destroy',[App\Http\Controllers\PagoProveedorController::class,'destroy'])->name('pagos.proveedores.destroy')->middleware('permission:pagos_proveedores.destroy');
     Route::put('pagos/proveedores/{uuid}',[App\Http\Controllers\PagoProveedorController::class,'update'])->name('pagos.proveedores.update')->middleware('permission:pagos_proveedores.edit');
     Route::get('api/pagos/proveedores/{id}/detalle',[App\Http\Controllers\PagoProveedorController::class,'detalle'])->name('pagos.proveedores.detalle');
+    Route::post('pagos/proveedores/contrato/{uuid}/cerrar-pagos',[App\Http\Controllers\PagoProveedorController::class,'cerrarPagos'])->name('pagos.proveedores.cerrar_pagos')->middleware('permission:pagos_proveedores.cerrar');
+    Route::post('pagos/proveedores/contrato/{uuid}/reabrir-pagos',[App\Http\Controllers\PagoProveedorController::class,'reabrirPagos'])->name('pagos.proveedores.reabrir_pagos')->middleware('permission:pagos_proveedores.cerrar');
+    Route::post('pagos/proveedores/compensaciones',[App\Http\Controllers\PagoProveedorController::class,'compensar'])->name('pagos.proveedores.compensar')->middleware('permission:pagos_proveedores.cerrar');
+    Route::delete('pagos/proveedores/compensaciones/{uuid}',[App\Http\Controllers\PagoProveedorController::class,'anularCompensacion'])->name('pagos.proveedores.compensacion.anular')->middleware('permission:pagos_proveedores.cerrar');
     Route::get('pagos/proveedores/{uuid}/voucher',[App\Http\Controllers\PagoProveedorController::class,'verVoucher'])->name('pagos.proveedores.voucher')->middleware('permission:pagos_proveedores.index');
     Route::get('api/pagos/cuentas-proveedor',[App\Http\Controllers\PagoProveedorController::class,'cuentasProveedor'])->name('pagos.cuentas-proveedor');
 

@@ -32,6 +32,8 @@ class Contrato extends Model implements Auditable
         'estado',
         'envios_cerrados',
         'envios_cerrados_at',
+        'pagos_cerrados',
+        'pagos_cerrados_at',
         'documento_pdf',
         'created_by',
         'updated_by',
@@ -47,6 +49,8 @@ class Contrato extends Model implements Auditable
         'costo_unitario'      => 'decimal:2',
         'envios_cerrados'     => 'boolean',
         'envios_cerrados_at'  => 'datetime',
+        'pagos_cerrados'      => 'boolean',
+        'pagos_cerrados_at'   => 'datetime',
     ];
 
     protected static function boot()
@@ -122,10 +126,23 @@ class Contrato extends Model implements Auditable
         return $this->hasMany(ContratoDocumento::class, 'contrato_id')->orderBy('created_at');
     }
 
+    // Saldo a favor que este contrato aplicó a otro (se resta de lo pagado aquí).
+    public function compensacionesSalientes()
+    {
+        return $this->hasMany(CompensacionContrato::class, 'contrato_origen_id');
+    }
+
+    // Saldo a favor de otro contrato aplicado a este (cuenta como pagado aquí).
+    public function compensacionesEntrantes()
+    {
+        return $this->hasMany(CompensacionContrato::class, 'contrato_destino_id');
+    }
+
+    // Pagos más compensaciones recibidas, menos compensaciones entregadas a otros contratos.
     public function getTotalPagadoProveedorAttribute(): float
     {
         $moneda = $this->moneda ?? 'BOB';
-        return (float) $this->pagosProveedor()
+        $pagado = (float) $this->pagosProveedor()
             ->whereNull('deleted_at')
             ->get()
             ->sum(function ($p) use ($moneda) {
@@ -135,6 +152,16 @@ class Contrato extends Model implements Auditable
                 if ($moneda !== 'BOB' && $p->moneda_pago === 'BOB') return $tc > 0 ? $monto / $tc : 0;
                 return round($monto * $tc, 2);
             });
+
+        $suma = fn (string $relacion) => (float) ($this->relationLoaded($relacion) ? $this->$relacion->sum('monto') : $this->$relacion()->sum('monto'));
+
+        return $pagado + $suma('compensacionesEntrantes') - $suma('compensacionesSalientes');
+    }
+
+    // Saldo con signo: positivo = se le debe al proveedor; negativo = saldo a favor (se le pagó de más).
+    public function getSaldoNetoProveedorAttribute(): float
+    {
+        return round((float) $this->monto_total - $this->total_pagado_proveedor, 2);
     }
 
     public function getSaldoPendienteProveedorAttribute(): float
